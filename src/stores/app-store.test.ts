@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describeRule } from '@/domain/rules'
 import { DEFAULT_SETTINGS, useAppStore } from './app-store'
 
 function resetState() {
@@ -220,6 +221,76 @@ describe('галочка участия', () => {
 
     // отсутствующий флаг восстанавливается как «участвует», сохранённое значение не трогается
     expect(freshStore.getState().participants.map((p) => p.included)).toEqual([true, false])
+  })
+})
+
+describe('редактирование ФИО и прозвища', () => {
+  const person = (id: string) => useAppStore.getState().participants.find((p) => p.id === id)
+
+  it('renameParticipant меняет ФИО и обрезает пробелы', () => {
+    const id = useAppStore.getState().addParticipant({ fullName: 'Иванов', position: 'junior-minus' })!
+
+    useAppStore.getState().renameParticipant(id, '  Иванов Иван Иванович  ')
+
+    expect(person(id)?.fullName).toBe('Иванов Иван Иванович')
+  })
+
+  it('setParticipantNickname меняет прозвище и обрезает пробелы', () => {
+    const id = useAppStore.getState().addParticipant({ fullName: 'Иванов', position: 'junior-minus' })!
+
+    useAppStore.getState().setParticipantNickname(id, ' Дикая утка ')
+
+    expect(person(id)?.nickname).toBe('Дикая утка')
+  })
+
+  it('пустое значение не сохраняется — участник не остаётся без ФИО или прозвища', () => {
+    const id = useAppStore
+      .getState()
+      .addParticipant({ fullName: 'Иванов', position: 'junior-minus', nickname: 'Пёс' })!
+
+    useAppStore.getState().renameParticipant(id, '   ')
+    useAppStore.getState().setParticipantNickname(id, '')
+
+    expect(person(id)).toMatchObject({ fullName: 'Иванов', nickname: 'Пёс' })
+  })
+
+  it('прежнее значение и неизвестный id оставляют состояние нетронутым', () => {
+    const id = useAppStore
+      .getState()
+      .addParticipant({ fullName: 'Иванов', position: 'junior-minus', nickname: 'Пёс' })!
+    const before = useAppStore.getState()
+
+    useAppStore.getState().renameParticipant(id, 'Иванов')
+    useAppStore.getState().setParticipantNickname(id, 'Пёс')
+    useAppStore.getState().renameParticipant('ghost', 'Призрак')
+    useAppStore.getState().setParticipantNickname('ghost', 'Призрак')
+
+    expect(useAppStore.getState()).toBe(before)
+  })
+
+  it('переименование сохраняет правила: ссылки идут по id, в описании — новое имя', () => {
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
+    const b = useAppStore.getState().addParticipant({ fullName: 'Б', position: 'junior-minus' })!
+    const ruleId = useAppStore.getState().addRule({ type: 'together', a, b })!
+
+    useAppStore.getState().renameParticipant(a, 'Антон')
+
+    const rule = useAppStore.getState().settings.rules[0]!
+    expect(rule).toMatchObject({ id: ruleId, type: 'together', a, b })
+    expect(describeRule(rule, (id) => person(id))).toBe('«Антон» и «Б» — в одной команде')
+  })
+
+  it('правки переживают сохранение в localStorage', () => {
+    const id = useAppStore.getState().addParticipant({ fullName: 'Иванов', position: 'junior-minus' })!
+    useAppStore.getState().renameParticipant(id, 'Иванов Иван')
+    useAppStore.getState().setParticipantNickname(id, 'Дикая утка')
+
+    const raw = JSON.parse(localStorage.getItem('random-team-data')!)
+    expect(raw.state.participants[0]).toMatchObject({
+      id,
+      fullName: 'Иванов Иван',
+      nickname: 'Дикая утка',
+    })
   })
 })
 

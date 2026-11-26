@@ -81,6 +81,10 @@ interface AppState {
   setParticipantIncluded: (id: string, included: boolean) => void
   /** Включает или исключает сразу всех участников */
   setAllParticipantsIncluded: (included: boolean) => void
+  /** Переименовывает участника; пустое или прежнее имя ничего не меняет */
+  renameParticipant: (id: string, fullName: string) => void
+  /** Задаёт прозвище; пустое или прежнее прозвище ничего не меняет */
+  setParticipantNickname: (id: string, nickname: string) => void
   /** Новое случайное прозвище для участника (уникальное среди остальных) */
   regenerateNickname: (id: string) => void
   /** Новые прозвища для всех участников сразу */
@@ -126,6 +130,22 @@ type LegacyParticipant = Omit<Participant, 'included'> & { included?: boolean }
 /** Восстанавливает участников старого сохранения: без флага все участвовали в распределении */
 function withIncludedFlag(participant: LegacyParticipant): Participant {
   return { ...participant, included: participant.included ?? true }
+}
+
+/**
+ * Новый список участников с изменённым текстовым полем. null — сохранять нечего:
+ * участник не найден, значение пустое (после обрезки пробелов) или не изменилось.
+ */
+function withTextField<K extends 'fullName' | 'nickname'>(
+  participants: Participant[],
+  id: string,
+  field: K,
+  value: string,
+): Participant[] | null {
+  const current = participants.find((p) => p.id === id)
+  const next = value.trim()
+  if (!current || !next || current[field] === next) return null
+  return participants.map((p) => (p.id === id ? { ...p, [field]: next } : p))
 }
 
 /** Ссылается ли правило на участника */
@@ -285,6 +305,20 @@ export const useAppStore = create<AppState>()(
           return {
             participants: state.participants.map((p) => (p.included === included ? p : { ...p, included })),
           }
+        })
+      },
+
+      renameParticipant: (id, fullName) => {
+        set((state) => {
+          const participants = withTextField(state.participants, id, 'fullName', fullName)
+          return participants ? { participants } : state
+        })
+      },
+
+      setParticipantNickname: (id, nickname) => {
+        set((state) => {
+          const participants = withTextField(state.participants, id, 'nickname', nickname)
+          return participants ? { participants } : state
         })
       },
 

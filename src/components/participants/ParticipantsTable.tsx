@@ -2,12 +2,13 @@ import { useEffect, useRef } from 'react'
 import { includedParticipants } from '@/domain/participants'
 import { resolvePosition, weightOfPosition } from '@/domain/positions'
 import { useAppStore } from '@/stores/app-store'
+import { EditableText } from '@/components/ui/EditableText'
 import { IconButton } from '@/components/ui/IconButton'
 import { PositionSelect } from './PositionSelect'
 
 const CHECKBOX_CLASS = 'size-4 cursor-pointer accent-indigo-600'
 
-/** Таблица участников: галочка участия, ФИО, ранг, прозвище и действия */
+/** Таблица участников: галочка участия, ФИО и прозвище (правятся кликом), ранг и действия */
 export function ParticipantsTable() {
   const participants = useAppStore((s) => s.participants)
   const settings = useAppStore((s) => s.settings)
@@ -16,6 +17,8 @@ export function ParticipantsTable() {
   const regenerateNickname = useAppStore((s) => s.regenerateNickname)
   const setParticipantIncluded = useAppStore((s) => s.setParticipantIncluded)
   const setAllParticipantsIncluded = useAppStore((s) => s.setAllParticipantsIncluded)
+  const renameParticipant = useAppStore((s) => s.renameParticipant)
+  const setParticipantNickname = useAppStore((s) => s.setParticipantNickname)
 
   if (participants.length === 0) {
     return (
@@ -83,7 +86,8 @@ export function ParticipantsTable() {
         <tbody>
           {participants.map((participant, index) => {
             const info = resolvePosition(participant.position, settings)
-            // Исключённый затемнён, но остаётся редактируемым
+            // Исключённый затемнён, но остаётся редактируемым; у ФИО и прозвища затемнение
+            // переносим с ячейки на кнопку, чтобы открытое поле ввода не выглядело отключённым
             const contentClass = participant.included ? '' : 'opacity-50'
             return (
               <tr
@@ -101,7 +105,18 @@ export function ParticipantsTable() {
                   />
                 </td>
                 <td className={`px-4 py-2.5 text-slate-400 ${contentClass}`}>{index + 1}</td>
-                <td className={`px-4 py-2.5 font-medium ${contentClass}`}>{participant.fullName}</td>
+                <td className="px-4 py-2.5">
+                  <EditableText
+                    value={participant.fullName}
+                    onCommit={(fullName) => renameParticipant(participant.id, fullName)}
+                    title="Изменить ФИО"
+                    inputLabel={`ФИО: ${participant.fullName}`}
+                    maxLength={100}
+                    selectAllOnFocus
+                    buttonClassName={`font-medium ${contentClass}`}
+                    inputClassName="-my-[3px] font-medium"
+                  />
+                </td>
                 <td className={`px-4 py-2.5 ${contentClass}`}>
                   <div className="flex flex-wrap items-center gap-2">
                     <PositionSelect
@@ -116,10 +131,18 @@ export function ParticipantsTable() {
                     </span>
                   </div>
                 </td>
-                <td
-                  className={`px-4 py-2.5 italic text-slate-500 dark:text-slate-400 ${contentClass}`}
-                >
-                  {participant.nickname || '—'}
+                <td className="px-4 py-2.5">
+                  <EditableText
+                    value={participant.nickname}
+                    onCommit={(nickname) => setParticipantNickname(participant.id, nickname)}
+                    title="Изменить прозвище"
+                    inputLabel={`Прозвище: ${participant.fullName}`}
+                    fallback="—"
+                    maxLength={60}
+                    selectAllOnFocus
+                    buttonClassName={`italic text-slate-500 dark:text-slate-400 ${contentClass}`}
+                    inputClassName="-my-[3px] italic"
+                  />
                 </td>
                 <td className="px-4 py-2.5">
                   <div className="flex items-center justify-end gap-1">

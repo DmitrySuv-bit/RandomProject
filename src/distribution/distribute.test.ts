@@ -460,6 +460,17 @@ describe('distribute — подпись входа', () => {
     expect(result.sourceSignature).not.toBe(distributionSignature(repositioned, settings))
   })
 
+  it('переименование и смена прозвища не меняют подпись — состав команд от них не зависит', () => {
+    const participants = makeParticipants(Array.from({ length: 6 }, (_, i) => [`У${i}`, 3] as const))
+    const settings = makeSettings({ teamCount: 2 })
+    const result = distribute(participants, settings, { seed: SEED })
+
+    const renamed = participants.map((p, i) =>
+      i === 0 ? { ...p, fullName: 'Новое ФИО', nickname: 'Новый ёж' } : p,
+    )
+    expect(result.sourceSignature).toBe(distributionSignature(renamed, settings))
+  })
+
   it('пользовательский ранг участвует в весах, балансе и подписи', () => {
     const lead = { id: 'lead', label: 'Тимлид', short: 'ТИМ', weight: 10 }
     const participants: Participant[] = [

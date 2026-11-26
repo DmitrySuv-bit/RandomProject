@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { EditableText } from '@/components/ui/EditableText'
 
 interface EditableTeamNameProps {
   value: string
@@ -10,11 +10,6 @@ interface EditableTeamNameProps {
   inputClassName?: string
 }
 
-const BUTTON_BASE =
-  'block w-full min-w-0 rounded-sm text-left hover:underline hover:decoration-dotted hover:decoration-slate-400 hover:underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:decoration-slate-500'
-const INPUT_BASE =
-  'block w-full min-w-0 rounded-md border border-indigo-400 bg-white px-2 py-0.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-indigo-500 dark:bg-slate-900 dark:text-white'
-
 /** Название команды с inline-редактированием: клик → ввод → Enter/blur сохраняет, Esc отменяет */
 export function EditableTeamName({
   value,
@@ -22,44 +17,15 @@ export function EditableTeamName({
   buttonClassName = '',
   inputClassName = '',
 }: EditableTeamNameProps) {
-  const [editing, setEditing] = useState(false)
-
-  /** Пустой ввод или без изменений — просто закрыть редактирование */
-  const commit = (event: React.FocusEvent<HTMLInputElement> | React.KeyboardEvent<HTMLInputElement>) => {
-    setEditing(false)
-    const next = event.currentTarget.value.trim()
-    if (onRename && next && next !== value) onRename(next)
-  }
-
-  if (!editing) {
-    return (
-      <button
-        type="button"
-        onClick={onRename ? () => setEditing(true) : undefined}
-        title={onRename ? 'Переименовать команду' : undefined}
-        className={`${BUTTON_BASE} ${buttonClassName}`}
-      >
-        {value}
-      </button>
-    )
-  }
-
   return (
-    <input
-      autoFocus
-      type="text"
-      defaultValue={value}
+    <EditableText
+      value={value}
+      onCommit={onRename}
+      title="Переименовать команду"
+      inputLabel="Новое название команды"
       maxLength={60}
-      aria-label="Новое название команды"
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === 'Escape') {
-          // Escape: возвращаем старое значение, blur с ним же ничего не изменит
-          if (event.key === 'Escape') event.currentTarget.value = value
-          event.currentTarget.blur()
-        }
-      }}
-      className={`${INPUT_BASE} ${inputClassName}`}
+      buttonClassName={buttonClassName}
+      inputClassName={inputClassName}
     />
   )
 }
