@@ -9,6 +9,8 @@ export interface Participant {
   position: Position
   /** Прозвище-животное, например «Задумчивый медведь» */
   nickname: string
+  /** Участвует в распределении (галочка в списке); исключённый остаётся в списке, но в команды не попадает */
+  included: boolean
 }
 
 /** Данные для добавления участника */
@@ -16,6 +18,8 @@ export interface ParticipantInput {
   fullName: string
   position: Position
   nickname?: string
+  /** По умолчанию новый участник участвует в распределении */
+  included?: boolean
 }
 
 /** Режим определения размера команд */

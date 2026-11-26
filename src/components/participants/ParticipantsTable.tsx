@@ -1,15 +1,21 @@
+import { useEffect, useRef } from 'react'
+import { includedParticipants } from '@/domain/participants'
 import { resolvePosition, weightOfPosition } from '@/domain/positions'
 import { useAppStore } from '@/stores/app-store'
 import { IconButton } from '@/components/ui/IconButton'
 import { PositionSelect } from './PositionSelect'
 
-/** Таблица участников: ФИО, ранг, прозвище и действия */
+const CHECKBOX_CLASS = 'size-4 cursor-pointer accent-indigo-600'
+
+/** Таблица участников: галочка участия, ФИО, ранг, прозвище и действия */
 export function ParticipantsTable() {
   const participants = useAppStore((s) => s.participants)
   const settings = useAppStore((s) => s.settings)
   const updateParticipant = useAppStore((s) => s.updateParticipant)
   const removeParticipant = useAppStore((s) => s.removeParticipant)
   const regenerateNickname = useAppStore((s) => s.regenerateNickname)
+  const setParticipantIncluded = useAppStore((s) => s.setParticipantIncluded)
+  const setAllParticipantsIncluded = useAppStore((s) => s.setAllParticipantsIncluded)
 
   if (participants.length === 0) {
     return (
@@ -25,11 +31,38 @@ export function ParticipantsTable() {
     )
   }
 
+  const includedCount = includedParticipants(participants).length
+  const allIncluded = includedCount === participants.length
+  const allExcluded = includedCount === 0
+
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      {/* Всегда на виду: поясняет смысл галочек и показывает, сколько человек попадёт в команды */}
+      <p
+        role="status"
+        className="border-b border-slate-200 px-4 py-2.5 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400"
+      >
+        В распределении участвуют{' '}
+        <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+          {includedCount}
+        </span>{' '}
+        из{' '}
+        <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+          {participants.length}
+        </span>{' '}
+        — исключённые остаются в списке, но в команды не попадают.
+      </p>
+
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-left text-xs font-medium uppercase tracking-wide text-slate-400 dark:border-slate-800">
+            <th scope="col" className="w-12 px-4 py-3 font-medium">
+              <SelectAllCheckbox
+                allIncluded={allIncluded}
+                someExcluded={!allIncluded && !allExcluded}
+                onChange={() => setAllParticipantsIncluded(!allIncluded)}
+              />
+            </th>
             <th scope="col" className="w-12 px-4 py-3 font-medium">
               №
             </th>
@@ -50,14 +83,26 @@ export function ParticipantsTable() {
         <tbody>
           {participants.map((participant, index) => {
             const info = resolvePosition(participant.position, settings)
+            // Исключённый затемнён, но остаётся редактируемым
+            const contentClass = participant.included ? '' : 'opacity-50'
             return (
               <tr
                 key={participant.id}
                 className="border-b border-slate-100 last:border-0 hover:bg-slate-50/80 dark:border-slate-800/60 dark:hover:bg-slate-800/40"
               >
-                <td className="px-4 py-2.5 text-slate-400">{index + 1}</td>
-                <td className="px-4 py-2.5 font-medium">{participant.fullName}</td>
                 <td className="px-4 py-2.5">
+                  <input
+                    type="checkbox"
+                    checked={participant.included}
+                    onChange={() => setParticipantIncluded(participant.id, !participant.included)}
+                    aria-label={`Участвует в распределении: ${participant.fullName}`}
+                    title="Участвует в распределении"
+                    className={CHECKBOX_CLASS}
+                  />
+                </td>
+                <td className={`px-4 py-2.5 text-slate-400 ${contentClass}`}>{index + 1}</td>
+                <td className={`px-4 py-2.5 font-medium ${contentClass}`}>{participant.fullName}</td>
+                <td className={`px-4 py-2.5 ${contentClass}`}>
                   <div className="flex flex-wrap items-center gap-2">
                     <PositionSelect
                       value={participant.position}
@@ -71,7 +116,9 @@ export function ParticipantsTable() {
                     </span>
                   </div>
                 </td>
-                <td className="px-4 py-2.5 italic text-slate-500 dark:text-slate-400">
+                <td
+                  className={`px-4 py-2.5 italic text-slate-500 dark:text-slate-400 ${contentClass}`}
+                >
                   {participant.nickname || '—'}
                 </td>
                 <td className="px-4 py-2.5">
@@ -98,5 +145,34 @@ export function ParticipantsTable() {
         </tbody>
       </table>
     </div>
+  )
+}
+
+interface SelectAllCheckboxProps {
+  allIncluded: boolean
+  /** Исключена только часть участников — галочка показывает неопределённое состояние */
+  someExcluded: boolean
+  onChange: () => void
+}
+
+/** Галочка в шапке таблицы: включает или исключает сразу всех (тройное состояние) */
+function SelectAllCheckbox({ allIncluded, someExcluded, onChange }: SelectAllCheckboxProps) {
+  const ref = useRef<HTMLInputElement>(null)
+
+  // indeterminate — не HTML-атрибут, ставится только через DOM
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = someExcluded
+  }, [someExcluded])
+
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={allIncluded}
+      onChange={onChange}
+      aria-label="Отметить всех участников"
+      title={allIncluded ? 'Исключить всех из распределения' : 'Включить всех в распределение'}
+      className={CHECKBOX_CLASS}
+    />
   )
 }

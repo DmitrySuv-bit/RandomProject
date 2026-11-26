@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { makeDemoParticipants } from '@/domain/demo'
+import { includedParticipants } from '@/domain/participants'
 import { useAppStore, type CsvImportSummary } from '@/stores/app-store'
 import { Button } from '@/components/ui/Button'
 import { AddParticipantForm } from '@/components/participants/AddParticipantForm'
@@ -13,6 +14,10 @@ export function ParticipantsPage() {
   const regenerateAllNicknames = useAppStore((s) => s.regenerateAllNicknames)
 
   const [importSummary, setImportSummary] = useState<CsvImportSummary | null>(null)
+
+  // Счётчик «участвуют / все» — показывается дробью, если кто-то снят с галочки
+  const includedCount = includedParticipants(participants).length
+  const excludedCount = participants.length - includedCount
 
   const handleCsvFile = async (file: File) => {
     const text = await file.text()
@@ -29,8 +34,15 @@ export function ParticipantsPage() {
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="flex items-center gap-2 text-xl font-bold">
           Участники
-          <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-sm font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
-            {participants.length}
+          <span
+            title={
+              excludedCount > 0
+                ? `Участвуют в распределении: ${includedCount} из ${participants.length}`
+                : 'Все участники участвуют в распределении'
+            }
+            className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-sm font-semibold tabular-nums text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
+          >
+            {excludedCount > 0 ? `${includedCount} / ${participants.length}` : participants.length}
           </span>
         </h2>
 

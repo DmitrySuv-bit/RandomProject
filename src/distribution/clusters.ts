@@ -29,8 +29,18 @@ export function buildClusters(
   maxUnitSize: number,
 ): ClusteringOutcome {
   const activeRules = settings.rules.filter((rule) => rule.enabled)
-  const togethers = activeRules.filter((rule): rule is TogetherRule => rule.type === 'together')
-  const separates = activeRules.filter((rule): rule is SeparateRule => rule.type === 'separate')
+  /* Парные правила берём только те, у кого оба участника в жеребьёвке: ссылка
+   * на исключённого (снятая галочка) не должна стягивать остальных в одну группу —
+   * причину по такому правилу покажет отчёт */
+  const present = new Set(participants.map((p) => p.id))
+  const isApplicable = (rule: TogetherRule | SeparateRule): boolean =>
+    present.has(rule.a) && present.has(rule.b)
+  const togethers = activeRules.filter(
+    (rule): rule is TogetherRule => rule.type === 'together' && isApplicable(rule),
+  )
+  const separates = activeRules.filter(
+    (rule): rule is SeparateRule => rule.type === 'separate' && isApplicable(rule),
+  )
   const caps = activeRules.filter((rule): rule is LevelCapRule => rule.type === 'level-cap')
 
   const positionOf = new Map(participants.map((p) => [p.id, p.position]))

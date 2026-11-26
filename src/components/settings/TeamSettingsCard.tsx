@@ -1,15 +1,19 @@
+import { includedParticipants } from '@/domain/participants'
 import { useAppStore } from '@/stores/app-store'
 import { NumberField } from './NumberField'
 
 /** Карточка «Команды»: количество, режим размера и сводка */
 export function TeamSettingsCard() {
-  const participantsCount = useAppStore((s) => s.participants.length)
+  const totalCount = useAppStore((s) => s.participants.length)
+  // Расчёт размеров — только по участникам с галочкой участия
+  const participantsCount = useAppStore((s) => includedParticipants(s.participants).length)
   const settings = useAppStore((s) => s.settings)
   const setTeamCount = useAppStore((s) => s.setTeamCount)
   const setSizingMode = useAppStore((s) => s.setSizingMode)
   const setSizeLimits = useAppStore((s) => s.setSizeLimits)
 
   const { teamCount, sizingMode, minSize, maxSize } = settings
+  const excludedCount = totalCount - participantsCount
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -93,8 +97,17 @@ export function TeamSettingsCard() {
         </div>
       )}
 
+      {/* Частичный выбор поясняем отдельно; когда исключены все, это скажет сводка ниже */}
+      {excludedCount > 0 && participantsCount > 0 && (
+        <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+          В распределении участвуют {participantsCount} из {totalCount} — расчёт ниже только по
+          ним, исключённые в команды не попадают.
+        </p>
+      )}
+
       <SizingSummary
         count={participantsCount}
+        total={totalCount}
         teamCount={teamCount}
         sizingMode={sizingMode}
         minSize={minSize}
@@ -105,16 +118,21 @@ export function TeamSettingsCard() {
 }
 
 interface SizingSummaryProps {
+  /** Сколько участников участвует в распределении */
   count: number
+  /** Сколько участников всего в списке */
+  total: number
   teamCount: number
   sizingMode: 'even' | 'limits'
   minSize: number
   maxSize: number
 }
 
-function SizingSummary({ count, teamCount, sizingMode, minSize, maxSize }: SizingSummaryProps) {
+function SizingSummary({ count, total, teamCount, sizingMode, minSize, maxSize }: SizingSummaryProps) {
   if (count === 0) {
-    return (
+    return total > 0 ? (
+      <Warn>Все участники исключены из распределения — отметьте хотя бы одного на вкладке «Участники».</Warn>
+    ) : (
       <p className="mt-4 text-sm text-slate-400 dark:text-slate-500">
         Добавьте участников — здесь появится расчёт по командам.
       </p>

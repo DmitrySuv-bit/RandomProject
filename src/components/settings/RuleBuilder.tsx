@@ -180,6 +180,8 @@ function ParticipantPicker({ label, value, onChange, participants, excludeId, di
       {options.map((participant) => (
         <option key={participant.id} value={participant.id}>
           {participant.fullName}
+          {/* снятый с галочки участия не попадёт в команды — предупредим прямо в списке */}
+          {participant.included ? '' : ' (не участвует)'}
         </option>
       ))}
     </select>

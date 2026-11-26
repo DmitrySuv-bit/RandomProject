@@ -6,9 +6,9 @@ import { DEFAULT_SETTINGS } from '@/stores/app-store'
 
 function setup(): { result: DistributionResult; participants: Participant[]; settings: Settings } {
   const participants: Participant[] = [
-    { id: 'p1', fullName: 'Иванов Иван', position: 'senior-plus', nickname: 'Дикая утка' },
-    { id: 'p2', fullName: 'Петров Пётр', position: 'junior-minus', nickname: 'Задумчивый медведь' },
-    { id: 'p3', fullName: 'Семёнова Анна', position: 'middle-plus', nickname: 'Неопознанный енот' },
+    { id: 'p1', fullName: 'Иванов Иван', position: 'senior-plus', nickname: 'Дикая утка', included: true },
+    { id: 'p2', fullName: 'Петров Пётр', position: 'junior-minus', nickname: 'Задумчивый медведь', included: true },
+    { id: 'p3', fullName: 'Семёнова Анна', position: 'middle-plus', nickname: 'Неопознанный енот', included: true },
   ]
   const result: DistributionResult = {
     teams: [
@@ -45,7 +45,7 @@ describe('teamsToCsv', () => {
   it('экранирует точку с запятой и кавычки в ФИО', () => {
     const { result, settings } = setup()
     const participants: Participant[] = [
-      { id: 'p1', fullName: 'Иванов; "странный"', position: 'junior-minus', nickname: 'Пёс' },
+      { id: 'p1', fullName: 'Иванов; "странный"', position: 'junior-minus', nickname: 'Пёс', included: true },
     ]
     const csv = teamsToCsv(
       { ...result, teams: [{ id: 't1', name: 'Команда 1', memberIds: ['p1'] }] },
@@ -83,7 +83,7 @@ describe('round-trip: экспорт → импорт', () => {
   it('ФИО с точкой с запятой и кавычками переживает экспорт и импорт', () => {
     const { result, settings } = setup()
     const participants: Participant[] = [
-      { id: 'p1', fullName: 'Иванов; "странный"', position: 'junior-minus', nickname: 'Пёс' },
+      { id: 'p1', fullName: 'Иванов; "странный"', position: 'junior-minus', nickname: 'Пёс', included: true },
     ]
     const csv = teamsToCsv(
       { ...result, teams: [{ id: 't1', name: 'Команда 1', memberIds: ['p1'] }] },
@@ -100,7 +100,7 @@ describe('round-trip: экспорт → импорт', () => {
     const { result, settings } = setup()
     settings.customPositions = [{ id: 'c1', label: 'Тимлид', short: 'ТИМ', weight: 7 }]
     const participants: Participant[] = [
-      { id: 'p1', fullName: 'Иванов Иван', position: 'c1', nickname: 'Пёс' },
+      { id: 'p1', fullName: 'Иванов Иван', position: 'c1', nickname: 'Пёс', included: true },
     ]
     const csv = teamsToCsv(
       { ...result, teams: [{ id: 't1', name: 'Команда 1', memberIds: ['p1'] }] },

@@ -21,6 +21,7 @@ function makeParticipants(defs: ReadonlyArray<[string, Position | number]>): Par
     fullName,
     position: typeof positionOrWeight === 'number' ? byWeight[positionOrWeight]! : positionOrWeight,
     nickname: '',
+    included: true,
   }))
 }
 
@@ -261,6 +262,109 @@ describe('distribute — невыполнимые правила (best effort)',
   })
 })
 
+describe('distribute — галочка участия', () => {
+  /** `total` участников одного веса, первые `excluded` сняты с галочки */
+  function makeWithExcluded(total: number, excluded: number): Participant[] {
+    const participants = makeParticipants(Array.from({ length: total }, (_, i) => [`У${i}`, 3] as const))
+    return participants.map((p, i) => (i < excluded ? { ...p, included: false } : p))
+  }
+
+  it('в команды попадают только участвующие; размеры и веса считаются по ним', () => {
+    const participants = makeWithExcluded(24, 4) // участвуют 20 → 4 команды по 5
+    const result = distribute(participants, makeSettings({ teamCount: 4 }), { seed: SEED })
+
+    const all = result.teams.flatMap((team) => team.memberIds)
+    expect(all).toHaveLength(20)
+    for (const participant of participants) {
+      expect(all.includes(participant.id)).toBe(participant.included)
+    }
+    expect(result.teams.map((team) => team.memberIds.length)).toEqual([5, 5, 5, 5])
+    // суммарный вес — только участвующих: 20 × 3
+    expect(result.report.balance.reduce((sum, b) => sum + b.totalWeight, 0)).toBe(60)
+  })
+
+  it('исключённый не влияет на раскладку: как будто его нет в списке', () => {
+    const active = makeParticipants(Array.from({ length: 12 }, (_, i) => [`У${i}`, (i % 6) + 1]))
+    const bystanders = makeParticipants(Array.from({ length: 3 }, (_, i) => [`Запасной ${i}`, 6]))
+      .map((p) => ({ ...p, included: false }))
+    const settings = makeSettings({ teamCount: 3 })
+
+    const withBystanders = distribute([...active, ...bystanders], settings, { seed: SEED })
+    const only = distribute(active, settings, { seed: SEED })
+
+    expect(withBystanders.teams.map((team) => team.memberIds)).toEqual(only.teams.map((team) => team.memberIds))
+  })
+
+  it('смена галочки меняет подпись входа', () => {
+    const participants = makeParticipants(Array.from({ length: 8 }, (_, i) => [`У${i}`, 3] as const))
+    const settings = makeSettings({ teamCount: 2 })
+    const result = distribute(participants, settings, { seed: SEED })
+
+    expect(result.sourceSignature).toBe(distributionSignature(participants, settings))
+    const excluded = participants.map((p, i) => (i === 0 ? { ...p, included: false } : p))
+    expect(result.sourceSignature).not.toBe(distributionSignature(excluded, settings))
+  })
+
+  it('«вместе» с исключённым — правило помечено и названа причина', () => {
+    const participants = makeWithExcluded(8, 1)
+    const [excluded, partner] = participants
+    const settings = makeSettings({
+      teamCount: 2,
+      rules: [{ type: 'together', id: uid(), enabled: true, a: partner!.id, b: excluded!.id }],
+    })
+    const result = distribute(participants, settings, { seed: SEED })
+
+    const ruleResult = result.report.ruleResults[0]!
+    expect(ruleResult.ok).toBe(false)
+    // имя исключённого разрешается по полному списку, а не превращается в «удалённый участник»
+    expect(ruleResult.label).toBe(`«У1» и «У0» — в одной команде`)
+    expect(ruleResult.message).toBe('«У0» не участвует в распределении')
+  })
+
+  it('«вместе», где исключены оба, — причина во множественном числе', () => {
+    const participants = makeWithExcluded(8, 2)
+    const [first, second] = participants
+    const settings = makeSettings({
+      teamCount: 2,
+      rules: [{ type: 'together', id: uid(), enabled: true, a: first!.id, b: second!.id }],
+    })
+    const result = distribute(participants, settings, { seed: SEED })
+
+    expect(result.report.ruleResults[0]?.message).toBe('«У0» и «У1» не участвуют в распределении')
+  })
+
+  it('«вместе» через исключённого не стягивает остальных в одну группу', () => {
+    // вместе(А, Х) и вместе(Х, Б), где Х исключён: А и Б ничего не связывает —
+    // раскладка должна совпадать с раскладкой вовсе без правил
+    const participants = makeWithExcluded(12, 1)
+    const [excluded, a, b] = participants
+    const rules = [
+      { type: 'together' as const, id: uid(), enabled: true, a: a!.id, b: excluded!.id },
+      { type: 'together' as const, id: uid(), enabled: true, a: excluded!.id, b: b!.id },
+    ]
+
+    const withRules = distribute(participants, makeSettings({ teamCount: 2, rules }), { seed: SEED })
+    const withoutRules = distribute(participants, makeSettings({ teamCount: 2 }), { seed: SEED })
+
+    expect(withRules.teams.map((team) => team.memberIds)).toEqual(
+      withoutRules.teams.map((team) => team.memberIds),
+    )
+    expect(withRules.report.ruleResults.map((r) => r.ok)).toEqual([false, false])
+  })
+
+  it('«раздельно» с исключённым формально выполнено — они в разных командах', () => {
+    const participants = makeWithExcluded(8, 1)
+    const [excluded, partner] = participants
+    const settings = makeSettings({
+      teamCount: 2,
+      rules: [{ type: 'separate', id: uid(), enabled: true, a: partner!.id, b: excluded!.id }],
+    })
+    const result = distribute(participants, settings, { seed: SEED })
+
+    expect(result.report.ruleResults[0]?.ok).toBe(true)
+  })
+})
+
 describe('distribute — отчёт', () => {
   it('баланс считает количество, сумму и средний вес', () => {
     const participants = makeParticipants([
@@ -363,7 +467,7 @@ describe('distribute — подпись входа', () => {
         ['А', 3],
         ['Б', 3],
       ]),
-      { id: uid(), fullName: 'Лид', position: lead.id, nickname: '' },
+      { id: uid(), fullName: 'Лид', position: lead.id, nickname: '', included: true },
     ]
     const settings = makeSettings({ teamCount: 2, customPositions: [lead] })
     const result = distribute(participants, settings, { seed: SEED })

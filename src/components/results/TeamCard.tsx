@@ -81,6 +81,7 @@ export function TeamCard({
                 participant={participant}
                 weight={weightOf(participant.position)}
                 highlighted={highlightedIds?.has(id)}
+                excluded={!participant.included}
               />
             )
           })}

@@ -5,6 +5,7 @@ import { distribute } from '@/distribution/distribute'
 import { validateDistributionInput, type DistributionIssue } from '@/distribution/validate'
 import { distributionSignature } from '@/domain/distribution-signature'
 import { csvFileName, downloadCsv, teamsToCsv } from '@/domain/export'
+import { includedParticipants } from '@/domain/participants'
 import { weightOfPosition } from '@/domain/positions'
 import { useAppStore } from '@/stores/app-store'
 import { useUiStore } from '@/stores/ui-store'
@@ -32,6 +33,9 @@ export function ResultsPage() {
     return result.sourceSignature !== distributionSignature(participants, settings)
   }, [result, participants, settings])
 
+  // Когда в жеребьёвке никого нет, проблему решают галочки на вкладке «Участники», а не настройки
+  const includedCount = useMemo(() => includedParticipants(participants).length, [participants])
+
   // Отчёт всегда пересчитывается от текущих команд — ручные переносы обновляют его мгновенно
   const report = useMemo(
     () => (result ? computeReport(result.teams, participants, settings) : null),
@@ -40,13 +44,15 @@ export function ResultsPage() {
 
   const byId = useMemo(() => new Map(participants.map((p) => [p.id, p] as const)), [participants])
 
-  /* Поиск по ФИО: совпадения подсвечиваются в карточках команд */
+  /* Поиск по ФИО: совпадения подсвечиваются в карточках команд.
+   * Ищем только среди тех, кто состоит в командах, — исключённые не подсветятся */
   const [query, setQuery] = useState('')
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return []
-    return participants.filter((p) => p.fullName.toLowerCase().includes(q))
-  }, [query, participants])
+    const inTeams = new Set(result?.teams.flatMap((team) => team.memberIds))
+    return participants.filter((p) => inTeams.has(p.id) && p.fullName.toLowerCase().includes(q))
+  }, [query, participants, result])
   const matchIds = useMemo(() => new Set(matches.map((m) => m.id)), [matches])
 
   const handleDistribute = () => {
@@ -111,7 +117,7 @@ export function ResultsPage() {
         </div>
       </div>
 
-      {issues.length > 0 && <IssuesBlock issues={issues} />}
+      {issues.length > 0 && <IssuesBlock issues={issues} settingsHint={includedCount > 0} />}
 
       {result && report ? (
         <>
@@ -152,13 +158,24 @@ export function ResultsPage() {
           </p>
         </>
       ) : (
-        <EmptyState hasParticipants={participants.length > 0} onGoParticipants={() => setActiveTab('participants')} />
+        <EmptyState
+          totalCount={participants.length}
+          includedCount={includedCount}
+          onGoParticipants={() => setActiveTab('participants')}
+        />
       )}
     </div>
   )
 }
 
-function IssuesBlock({ issues }: { issues: readonly DistributionIssue[] }) {
+/** `settingsHint` — добавить подсказку про вкладку «Настройки»; без него причину решают галочки участников */
+function IssuesBlock({
+  issues,
+  settingsHint,
+}: {
+  issues: readonly DistributionIssue[]
+  settingsHint: boolean
+}) {
   return (
     <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300">
       <p className="font-medium">Распределение сейчас невозможно:</p>
@@ -167,40 +184,43 @@ function IssuesBlock({ issues }: { issues: readonly DistributionIssue[] }) {
           <li key={issue.message}>{issue.message}</li>
         ))}
       </ul>
-      <p className="mt-1.5 text-xs opacity-70">Исправьте настройки на вкладке «Настройки».</p>
+      {settingsHint && (
+        <p className="mt-1.5 text-xs opacity-70">Исправьте настройки на вкладке «Настройки».</p>
+      )}
     </div>
   )
 }
 
+/** Нет результата: всё готово к жеребьёвке, список пуст или все сняты с галочки участия */
 function EmptyState({
-  hasParticipants,
+  totalCount,
+  includedCount,
   onGoParticipants,
 }: {
-  hasParticipants: boolean
+  totalCount: number
+  includedCount: number
   onGoParticipants: () => void
 }) {
+  const ready = includedCount > 0
   return (
     <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
       <div className="text-5xl" aria-hidden="true">
         🎲
       </div>
-      {hasParticipants ? (
-        <>
-          <p className="mt-4 text-lg font-medium">Всё готово к жеребьёвке</p>
-          <p className="mt-1 text-slate-500 dark:text-slate-400">
-            Нажмите «Распределить» — команды соберутся случайно и максимально сбалансированно.
-          </p>
-        </>
-      ) : (
-        <>
-          <p className="mt-4 text-lg font-medium">Пока некого распределять</p>
-          <p className="mt-1 text-slate-500 dark:text-slate-400">
-            Сначала добавьте участников на вкладке «Участники».
-          </p>
-          <Button className="mt-4" onClick={onGoParticipants}>
-            Перейти к участникам
-          </Button>
-        </>
+      <p className="mt-4 text-lg font-medium">
+        {ready ? 'Всё готово к жеребьёвке' : totalCount === 0 ? 'Пока некого распределять' : 'Все участники исключены'}
+      </p>
+      <p className="mt-1 text-slate-500 dark:text-slate-400">
+        {ready
+          ? 'Нажмите «Распределить» — команды соберутся случайно и максимально сбалансированно.'
+          : totalCount === 0
+            ? 'Сначала добавьте участников на вкладке «Участники».'
+            : 'Отметьте хотя бы одного участника на вкладке «Участники».'}
+      </p>
+      {!ready && (
+        <Button className="mt-4" onClick={onGoParticipants}>
+          Перейти к участникам
+        </Button>
       )}
     </div>
   )

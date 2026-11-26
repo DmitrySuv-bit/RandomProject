@@ -77,6 +77,10 @@ interface AppState {
   ) => void
   /** Удаляет участника вместе со всеми правилами, где он участвует */
   removeParticipant: (id: string) => void
+  /** Включает участника в распределение или исключает (галочка в списке) */
+  setParticipantIncluded: (id: string, included: boolean) => void
+  /** Включает или исключает сразу всех участников */
+  setAllParticipantsIncluded: (included: boolean) => void
   /** Новое случайное прозвище для участника (уникальное среди остальных) */
   regenerateNickname: (id: string) => void
   /** Новые прозвища для всех участников сразу */
@@ -114,6 +118,14 @@ interface AppState {
 
   /** Полный сброс данных к дефолтам */
   resetAll: () => void
+}
+
+/** Участник из сохранения времён до появления галочки участия — у него нет поля included */
+type LegacyParticipant = Omit<Participant, 'included'> & { included?: boolean }
+
+/** Восстанавливает участников старого сохранения: без флага все участвовали в распределении */
+function withIncludedFlag(participant: LegacyParticipant): Participant {
+  return { ...participant, included: participant.included ?? true }
 }
 
 /** Ссылается ли правило на участника */
@@ -176,7 +188,7 @@ export const useAppStore = create<AppState>()(
       settings: structuredClone(DEFAULT_SETTINGS),
       result: null,
 
-      addParticipant: ({ fullName, position, nickname }) => {
+      addParticipant: ({ fullName, position, nickname, included }) => {
         const name = fullName.trim()
         if (!name) return undefined
         // Прозвище: переданное вручную или автоматически сгенерированное
@@ -186,6 +198,7 @@ export const useAppStore = create<AppState>()(
           fullName: name,
           position,
           nickname: nicknameValue,
+          included: included ?? true,
         }
         set((state) => ({ participants: [...state.participants, participant] }))
         return participant.id
@@ -204,6 +217,7 @@ export const useAppStore = create<AppState>()(
             fullName: name,
             position: item.position,
             nickname,
+            included: item.included ?? true,
           })
         }
         set((state) => ({ participants: [...state.participants, ...added] }))
@@ -253,6 +267,25 @@ export const useAppStore = create<AppState>()(
               }
             : null,
         }))
+      },
+
+      setParticipantIncluded: (id, included) => {
+        set((state) => {
+          const current = state.participants.find((p) => p.id === id)
+          if (!current || current.included === included) return state
+          return {
+            participants: state.participants.map((p) => (p.id === id ? { ...p, included } : p)),
+          }
+        })
+      },
+
+      setAllParticipantsIncluded: (included) => {
+        set((state) => {
+          if (state.participants.every((p) => p.included === included)) return state
+          return {
+            participants: state.participants.map((p) => (p.included === included ? p : { ...p, included })),
+          }
+        })
       },
 
       regenerateNickname: (id) => {
@@ -495,6 +528,10 @@ export const useAppStore = create<AppState>()(
         return {
           ...current,
           ...saved,
+          // участники из сохранений до появления галочки участия — все участвовали
+          participants: (saved.participants ?? current.participants).map((p) =>
+            withIncludedFlag(p as LegacyParticipant),
+          ),
           settings: {
             ...current.settings,
             ...saved.settings,

@@ -124,6 +124,105 @@ describe('участники', () => {
   })
 })
 
+describe('галочка участия', () => {
+  const includedOf = (id: string): boolean | undefined =>
+    useAppStore.getState().participants.find((p) => p.id === id)?.included
+
+  it('новый участник участвует в распределении по умолчанию, если не задано иное', () => {
+    const { addParticipant } = useAppStore.getState()
+    const a = addParticipant({ fullName: 'А', position: 'junior-minus' })!
+    const b = addParticipant({ fullName: 'Б', position: 'junior-minus', included: false })!
+    expect(includedOf(a)).toBe(true)
+    expect(includedOf(b)).toBe(false)
+  })
+
+  it('массовое добавление и импорт CSV тоже учитывают флаг (по умолчанию — участвует)', () => {
+    useAppStore.getState().addParticipants([
+      { fullName: 'А', position: 'junior-minus' },
+      { fullName: 'Б', position: 'junior-minus', included: false },
+    ])
+    useAppStore.getState().importParticipantsCsv('В;junior minus\nГ;senior plus')
+    expect(useAppStore.getState().participants.map((p) => p.included)).toEqual([true, false, true, true])
+  })
+
+  it('setParticipantIncluded снимает и возвращает галочку', () => {
+    const id = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
+
+    useAppStore.getState().setParticipantIncluded(id, false)
+    expect(includedOf(id)).toBe(false)
+
+    useAppStore.getState().setParticipantIncluded(id, true)
+    expect(includedOf(id)).toBe(true)
+  })
+
+  it('setParticipantIncluded игнорирует неизвестного участника и повторное значение', () => {
+    const id = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
+
+    const before = useAppStore.getState()
+    useAppStore.getState().setParticipantIncluded(id, true)
+    useAppStore.getState().setParticipantIncluded('ghost', false)
+    expect(useAppStore.getState()).toBe(before)
+  })
+
+  it('setAllParticipantsIncluded переключает всех сразу', () => {
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
+    const b = useAppStore.getState().addParticipant({ fullName: 'Б', position: 'junior-minus' })!
+    useAppStore.getState().setParticipantIncluded(a, false)
+
+    useAppStore.getState().setAllParticipantsIncluded(false)
+    expect([includedOf(a), includedOf(b)]).toEqual([false, false])
+
+    useAppStore.getState().setAllParticipantsIncluded(true)
+    expect([includedOf(a), includedOf(b)]).toEqual([true, true])
+  })
+
+  it('снятая галочка не трогает готовый результат — он устаревает, но остаётся на месте', () => {
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
+    useAppStore.getState().setResult({
+      teams: [
+        { id: 't1', name: 'Команда 1', memberIds: [a] },
+        { id: 't2', name: 'Команда 2', memberIds: [] },
+      ],
+      report: { ruleResults: [], balance: [], spread: 0 },
+      createdAt: 0,
+    })
+
+    useAppStore.getState().setParticipantIncluded(a, false)
+
+    expect(useAppStore.getState().result?.teams[0]!.memberIds).toEqual([a])
+  })
+
+  it('галочка переживает сохранение в localStorage', () => {
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
+    useAppStore.getState().setParticipantIncluded(a, false)
+    const raw = JSON.parse(localStorage.getItem('random-team-data')!)
+    expect(raw.state.participants[0]).toMatchObject({ id: a, included: false })
+  })
+
+  it('участники из старого сохранения без поля included считаются участвующими', async () => {
+    // сохранённые данные времён до появления галочки участия
+    localStorage.setItem(
+      'random-team-data',
+      JSON.stringify({
+        state: {
+          participants: [
+            { id: 'p1', fullName: 'Иванов', position: 'junior-minus', nickname: 'Дикая утка' },
+            { id: 'p2', fullName: 'Петров', position: 'junior-minus', nickname: 'Пёс', included: false },
+          ],
+          settings: structuredClone(DEFAULT_SETTINGS),
+          result: null,
+        },
+      }),
+    )
+
+    vi.resetModules()
+    const { useAppStore: freshStore } = await import('./app-store')
+
+    // отсутствующий флаг восстанавливается как «участвует», сохранённое значение не трогается
+    expect(freshStore.getState().participants.map((p) => p.included)).toEqual([true, false])
+  })
+})
+
 describe('настройки', () => {
   it('setTeamCount ограничивает значение', () => {
     useAppStore.getState().setTeamCount(999)

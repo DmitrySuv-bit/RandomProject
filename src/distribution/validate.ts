@@ -1,3 +1,4 @@
+import { includedParticipants } from '@/domain/participants'
 import type { Participant, Settings } from '@/domain/types'
 
 export interface DistributionIssue {
@@ -7,21 +8,28 @@ export interface DistributionIssue {
 /**
  * Проверка возможности распределения. Запускается до алгоритма:
  * непустой список = показываем проблемы, распределение не стартует.
+ * Считает только участников с галочкой участия.
  */
 export function validateDistributionInput(
   participants: readonly Participant[],
   settings: Settings,
 ): DistributionIssue[] {
+  const pool = includedParticipants(participants)
   const issues: DistributionIssue[] = []
-  const n = participants.length
+  const n = pool.length
   const { teamCount, sizingMode, minSize, maxSize } = settings
 
   if (n === 0) {
-    issues.push({ message: 'Добавьте хотя бы одного участника' })
+    issues.push({
+      message:
+        participants.length > 0
+          ? 'Все участники исключены из распределения — отметьте хотя бы одного на вкладке «Участники»'
+          : 'Добавьте хотя бы одного участника',
+    })
     return issues
   }
   if (n < teamCount) {
-    issues.push({ message: `Участников (${n}) меньше, чем команд (${teamCount})` })
+    issues.push({ message: `Участников в распределении (${n}) меньше, чем команд (${teamCount})` })
   }
   if (sizingMode === 'limits') {
     if (n < teamCount * minSize) {

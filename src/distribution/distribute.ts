@@ -1,5 +1,6 @@
 import { uid } from '@/domain/id'
 import { distributionSignature } from '@/domain/distribution-signature'
+import { includedParticipants } from '@/domain/participants'
 import { weightOfPosition } from '@/domain/positions'
 import { generateTeamName } from '@/domain/team-names'
 import type { DistributionResult, Participant, Settings } from '@/domain/types'
@@ -23,6 +24,7 @@ const RESTARTS = 4
 /**
  * Формирует сбалансированные команды: кластеризация «вместе» → случайный
  * snake-draft → hill-climbing оптимизация → отчёт по правилам и балансу.
+ * В жеребьёвке участвуют только отмеченные галочкой участники.
  * Бросает Error, если вход невалиден (сначала вызовите validateDistributionInput).
  */
 export function distribute(
@@ -35,11 +37,13 @@ export function distribute(
     throw new Error(`Распределение невозможно: ${issues.map((issue) => issue.message).join('; ')}`)
   }
 
+  // Отчёт строится по всему списку — так правила, ссылающиеся на исключённых, получают имена и причину
+  const pool = includedParticipants(participants)
   const seed = options.seed ?? ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0)
   const rng = mulberry32(seed)
 
-  const { min, max } = teamSizeBounds(participants.length, settings)
-  const clustering = buildClusters(participants, settings, max)
+  const { min, max } = teamSizeBounds(pool.length, settings)
+  const clustering = buildClusters(pool, settings, max)
 
   const targets: OptimizationTargets = {
     togetherPairs: clustering.togetherPairs,
@@ -48,9 +52,9 @@ export function distribute(
     minSize: min,
     maxSize: max,
     weightOf: new Map(
-      participants.map((p) => [p.id, weightOfPosition(p.position, settings)] as const),
+      pool.map((p) => [p.id, weightOfPosition(p.position, settings)] as const),
     ),
-    positionOf: new Map(participants.map((p) => [p.id, p.position] as const)),
+    positionOf: new Map(pool.map((p) => [p.id, p.position] as const)),
   }
 
   let bestTeams: string[][] | null = null

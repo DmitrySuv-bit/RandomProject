@@ -9,6 +9,7 @@ function makeParticipants(count: number, position: Participant['position'] = 'mi
     fullName: `Участник ${i + 1}`,
     position,
     nickname: '',
+    included: true,
   }))
 }
 
@@ -44,5 +45,34 @@ describe('validateDistributionInput', () => {
     expect(
       validateDistributionInput(makeParticipants(24), makeSettings({ teamCount: 4 })),
     ).toEqual([])
+  })
+})
+
+describe('validateDistributionInput — галочка участия', () => {
+  /** Первые `excluded` участников снимаются с галочки */
+  const excludeSome = (participants: Participant[], excluded: number): Participant[] =>
+    participants.map((p, i) => (i < excluded ? { ...p, included: false } : p))
+
+  it('считает только участвующих: без исключённых норма, с ними — участников меньше, чем команд', () => {
+    const participants = makeParticipants(6)
+    const settings = makeSettings({ teamCount: 4 })
+
+    expect(validateDistributionInput(excludeSome(participants, 2), settings)).toEqual([])
+    const issues = validateDistributionInput(excludeSome(participants, 4), settings)
+    expect(issues.some((issue) => issue.message.includes('(2) меньше'))).toBe(true)
+  })
+
+  it('limits: границы проверяются по участвующим, а не по всему списку', () => {
+    const settings = makeSettings({ teamCount: 2, sizingMode: 'limits', minSize: 3, maxSize: 5 })
+    // в списке 6 (помещаются), но двое исключены — участвующих 4 при минимуме 2 × 3
+    const issues = validateDistributionInput(excludeSome(makeParticipants(6), 2), settings)
+    expect(issues.some((issue) => issue.message.includes('Не хватает'))).toBe(true)
+  })
+
+  it('все исключены — подсказка про галочку, а не про пустой список', () => {
+    const issues = validateDistributionInput(excludeSome(makeParticipants(3), 3), makeSettings({ teamCount: 2 }))
+    expect(issues).toHaveLength(1)
+    expect(issues[0]!.message).toContain('исключены')
+    expect(issues[0]!.message).not.toContain('Добавьте')
   })
 })

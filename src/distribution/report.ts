@@ -42,6 +42,12 @@ export function computeReport(
   const totals = balance.map((b) => b.totalWeight)
   const spread = totals.length > 0 ? Math.max(...totals) - Math.min(...totals) : 0
 
+  /** Имена участников правила, исключённых из распределения (снятая галочка в списке) */
+  const excludedNames = (ids: readonly string[]): string[] =>
+    ids
+      .filter((id) => !byId.get(id)?.included)
+      .map((id) => `«${byId.get(id)?.fullName ?? 'удалённый участник'}»`)
+
   const ruleResults: RuleResult[] = []
   for (const rule of settings.rules) {
     if (!rule.enabled) continue
@@ -61,6 +67,17 @@ export function computeReport(
 
     switch (rule.type) {
       case 'together': {
+        // Исключённый из распределения не попадёт ни в одну команду — правило невыполнимо
+        const excluded = excludedNames([rule.a, rule.b])
+        if (excluded.length > 0) {
+          const verb = excluded.length === 1 ? 'участвует' : 'участвуют'
+          ruleResults.push({
+            ...base,
+            ok: false,
+            message: `${excluded.join(' и ')} не ${verb} в распределении`,
+          })
+          break
+        }
         const teamA = teamOfMember.get(rule.a)
         const teamB = teamOfMember.get(rule.b)
         if (teamA === undefined || teamB === undefined || teamA !== teamB) {
