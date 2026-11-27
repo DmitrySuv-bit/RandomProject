@@ -115,8 +115,12 @@ interface AppState {
   /* Результат распределения */
   setResult: (result: DistributionResult) => void
   clearResult: () => void
-  /** Ручной перенос участника в другую команду (баланс пересчитывается на лету) */
-  moveParticipant: (participantId: string, toTeamId: string) => void
+  /**
+   * Ручной перенос участника в команду `toTeamId` на позицию `toIndex`
+   * (индекс вставки в текущем списке команды; по умолчанию — в конец).
+   * Баланс пересчитывается на лету.
+   */
+  moveParticipant: (participantId: string, toTeamId: string, toIndex?: number) => void
   /** Переименование команды в готовом результате (запоминается в настройках) */
   renameTeam: (teamId: string, name: string) => void
 
@@ -498,23 +502,35 @@ export const useAppStore = create<AppState>()(
       setResult: (result) => set({ result }),
       clearResult: () => set({ result: null }),
 
-      moveParticipant: (participantId, toTeamId) => {
+      moveParticipant: (participantId, toTeamId, toIndex = Infinity) => {
         set((state) => {
           if (!state.result) return state
-          const targetExists = state.result.teams.some((team) => team.id === toTeamId)
-          const participantAssigned = state.result.teams.some((team) =>
-            team.memberIds.includes(participantId),
-          )
-          if (!targetExists || !participantAssigned) return state
+          const source = state.result.teams.find((team) => team.memberIds.includes(participantId))
+          const target = state.result.teams.find((team) => team.id === toTeamId)
+          if (!source || !target) return state
+
+          // Список цели без переносимого участника; «в конец» — за последним
+          const rest = target.memberIds.filter((id) => id !== participantId)
+          const fromIndex = source.memberIds.indexOf(participantId)
+          const sameTeam = source.id === target.id
+          const at = clamp(toIndex, { min: 0, max: target.memberIds.length })
+          // При перестановке внутри команды позиции после участника уже сдвинулись
+          const insertAt = sameTeam && at > fromIndex ? at - 1 : at
+
+          const memberIds = [...rest.slice(0, insertAt), participantId, ...rest.slice(insertAt)]
+          // Участник уже стоит на этом месте — ничего не меняем
+          if (sameTeam && memberIds.every((id, i) => id === target.memberIds[i])) return state
+
           return {
             ...state,
             result: {
               ...state.result,
               teams: state.result.teams.map((team) => {
-                const without = team.memberIds.filter((id) => id !== participantId)
-                return team.id === toTeamId
-                  ? { ...team, memberIds: [...without, participantId] }
-                  : { ...team, memberIds: without }
+                if (team.id === target.id) return { ...team, memberIds }
+                // из прежней команды участник убирается
+                return team.memberIds.includes(participantId)
+                  ? { ...team, memberIds: team.memberIds.filter((id) => id !== participantId) }
+                  : team
               }),
             },
           }

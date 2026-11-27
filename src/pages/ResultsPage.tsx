@@ -1,9 +1,20 @@
 import { useMemo, useState } from 'react'
-import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  pointerWithin,
+  rectIntersection,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type DragEndEvent,
+} from '@dnd-kit/core'
 import { computeReport } from '@/distribution/report'
 import { distribute } from '@/distribution/distribute'
 import { validateDistributionInput, type DistributionIssue } from '@/distribution/validate'
 import { distributionSignature } from '@/domain/distribution-signature'
+import { dropPosition, verticalCenter } from '@/domain/drop-position'
 import { csvFileName, downloadCsv, teamsToCsv } from '@/domain/export'
 import { includedParticipants } from '@/domain/participants'
 import { weightOfPosition } from '@/domain/positions'
@@ -12,6 +23,28 @@ import { useUiStore } from '@/stores/ui-store'
 import { Button } from '@/components/ui/Button'
 import { ReportPanel } from '@/components/results/ReportPanel'
 import { TeamCard } from '@/components/results/TeamCard'
+
+/**
+ * Цель переноса: сначала команда под указателем, внутри неё — ближайшая
+ * к переносимой карточка участника; в пустой команде — сама команда.
+ * Так участник встаёт на то место, куда его перетащили, а не в конец списка.
+ */
+const collisionDetection: CollisionDetection = (args) => {
+  const containers = args.droppableContainers
+  const teams = containers.filter((container) => container.data.current?.type === 'team')
+  const chips = containers.filter(
+    (container) => container.data.current?.type === 'participant' && container.id !== args.active.id,
+  )
+  // Указателя нет (клавиатурный датчик) — берём команду, пересекающуюся с переносимой карточкой
+  const teamHits = (args.pointerCoordinates ? pointerWithin : rectIntersection)({
+    ...args,
+    droppableContainers: teams,
+  })
+  const team = teamHits[0]
+  if (!team) return []
+  const ownChips = chips.filter((container) => container.data.current?.teamId === team.id)
+  return ownChips.length > 0 ? closestCenter({ ...args, droppableContainers: ownChips }) : [team]
+}
 
 export function ResultsPage() {
   const participants = useAppStore((s) => s.participants)
@@ -68,10 +101,16 @@ export function ResultsPage() {
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
-  const handleDragEnd = (event: DragEndEvent) => {
-    const targetTeamId = event.over?.id
-    if (targetTeamId === undefined || targetTeamId === null) return
-    moveParticipant(String(event.active.id), String(targetTeamId))
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || !result) return
+    // Место вставки: линия показывает его ещё во время перетаскивания
+    const position = dropPosition(
+      String(over.id),
+      over.rect,
+      verticalCenter(active.rect.current.translated),
+      result.teams,
+    )
+    if (position) moveParticipant(String(active.id), position.teamId, position.index)
   }
 
   return (
@@ -136,7 +175,7 @@ export function ResultsPage() {
 
           <ReportPanel report={report} teams={result.teams} onRenameTeam={renameTeam} />
 
-          <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+          <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragEnd={handleDragEnd}>
             <div className="grid gap-4 sm:grid-cols-2">
               {result.teams.map((team, index) => (
                 <TeamCard
@@ -154,7 +193,8 @@ export function ResultsPage() {
           </DndContext>
 
           <p className="text-center text-sm text-slate-400 dark:text-slate-500">
-            Перетащите участника в другую команду — баланс и отчёт пересчитаются мгновенно
+            Перетащите участника на нужное место — в своей или другой команде; баланс и отчёт
+            пересчитаются мгновенно
           </p>
         </>
       ) : (

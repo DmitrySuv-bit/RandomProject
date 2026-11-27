@@ -506,6 +506,70 @@ describe('результат', () => {
     expect(() => useAppStore.getState().moveParticipant(a, 't1')).not.toThrow()
   })
 
+  /** Готовый результат: t1 = [a, b, c], t2 = [d, e] */
+  function twoTeamsResult(): void {
+    useAppStore.getState().setResult({
+      teams: [
+        { id: 't1', name: 'Команда 1', memberIds: ['a', 'b', 'c'] },
+        { id: 't2', name: 'Команда 2', memberIds: ['d', 'e'] },
+      ],
+      report: { ruleResults: [], balance: [], spread: 0 },
+      createdAt: 0,
+    })
+  }
+
+  const memberIds = () => useAppStore.getState().result!.teams.map((team) => team.memberIds)
+
+  it('moveParticipant вставляет в другую команду на указанное место, а не в конец', () => {
+    twoTeamsResult()
+
+    useAppStore.getState().moveParticipant('a', 't2', 1)
+
+    expect(memberIds()).toEqual([['b', 'c'], ['d', 'a', 'e']])
+  })
+
+  it('без индекса и за пределами списка — в конец, отрицательный индекс — в начало', () => {
+    twoTeamsResult()
+    const { moveParticipant } = useAppStore.getState()
+
+    moveParticipant('a', 't2')
+    expect(memberIds()).toEqual([['b', 'c'], ['d', 'e', 'a']])
+
+    moveParticipant('a', 't1', 99)
+    expect(memberIds()).toEqual([['b', 'c', 'a'], ['d', 'e']])
+
+    moveParticipant('a', 't2', -5)
+    expect(memberIds()).toEqual([['b', 'c'], ['a', 'd', 'e']])
+  })
+
+  it('перестановка внутри команды: вниз, вверх и в конец', () => {
+    twoTeamsResult()
+    const { moveParticipant } = useAppStore.getState()
+
+    // «перед индексом 2» — между b и c
+    moveParticipant('a', 't1', 2)
+    expect(memberIds()[0]).toEqual(['b', 'a', 'c'])
+
+    moveParticipant('c', 't1', 0)
+    expect(memberIds()[0]).toEqual(['c', 'b', 'a'])
+
+    // индекс за пределами списка — в конец, даже если участник уже в этой команде
+    moveParticipant('c', 't1', 3)
+    expect(memberIds()[0]).toEqual(['b', 'a', 'c'])
+  })
+
+  it('перестановка на то же место и неизвестные команда или участник оставляют состояние нетронутым', () => {
+    twoTeamsResult()
+    const before = useAppStore.getState()
+
+    useAppStore.getState().moveParticipant('b', 't1', 1) // b уже перед c
+    useAppStore.getState().moveParticipant('c', 't1', 2) // c уже последний
+    useAppStore.getState().moveParticipant('a', 'ghost')
+    useAppStore.getState().moveParticipant('ghost', 't2')
+
+    expect(useAppStore.getState()).toBe(before)
+  })
+
   it('renameTeam переименовывает команду в результате и запоминает название в настройках', () => {
     useAppStore.getState().setResult({
       teams: [

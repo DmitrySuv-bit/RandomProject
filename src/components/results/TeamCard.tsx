@@ -1,4 +1,4 @@
-import { useDroppable } from '@dnd-kit/core'
+import { useDndContext, useDroppable } from '@dnd-kit/core'
 import type { Position } from '@/domain/positions'
 import type { Participant, Team, TeamBalance } from '@/domain/types'
 import { EditableTeamName } from './EditableTeamName'
@@ -29,7 +29,10 @@ export function TeamCard({
   highlightedIds,
   onRename,
 }: TeamCardProps) {
-  const { setNodeRef, isOver } = useDroppable({ id: team.id })
+  const { setNodeRef, isOver } = useDroppable({ id: team.id, data: { type: 'team' } })
+  const { over } = useDndContext()
+  // Команда подсвечена, когда цель — сама карточка (пустая команда) или любой её участник
+  const targeted = isOver || (over !== null && team.memberIds.includes(String(over.id)))
 
   const count = balance?.count ?? team.memberIds.length
   const totalWeight = balance?.totalWeight ?? 0
@@ -39,7 +42,7 @@ export function TeamCard({
     <section
       ref={setNodeRef}
       className={`flex flex-col rounded-2xl border bg-white p-4 shadow-sm transition-colors dark:bg-slate-900 ${
-        isOver
+        targeted
           ? 'border-indigo-400 ring-2 ring-indigo-400/60 dark:border-indigo-500'
           : 'border-slate-200 dark:border-slate-800'
       }`}
@@ -79,6 +82,7 @@ export function TeamCard({
               <ParticipantChip
                 key={id}
                 participant={participant}
+                teamId={team.id}
                 weight={weightOf(participant.position)}
                 highlighted={highlightedIds?.has(id)}
                 excluded={!participant.included}
