@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { Report, Team } from '@/domain/types'
 import { EditableTeamName } from './EditableTeamName'
 import { TeamBadge } from './TeamBadge'
@@ -16,6 +17,28 @@ export function ReportPanel({ report, teams, onRenameTeam }: ReportPanelProps) {
   const nameOf = (teamId: string) => teams.find((t) => t.id === teamId)?.name ?? '?'
   const indexOf = (teamId: string) => teams.findIndex((t) => t.id === teamId)
 
+  // Подсвечиваем правила, чей статус (выполнено/нарушено) изменился после последнего действия
+  const prevRuleOkRef = useRef<Map<string, boolean> | null>(null)
+  const ruleRefs = useRef<Map<string, HTMLLIElement>>(new Map())
+
+  useEffect(() => {
+    const nextMap = new Map(report.ruleResults.map((r) => [r.ruleId, r.ok] as const))
+    const prevMap = prevRuleOkRef.current
+    prevRuleOkRef.current = nextMap
+    if (!prevMap) return
+
+    for (const [id, ok] of nextMap) {
+      const prev = prevMap.get(id)
+      if (prev !== undefined && prev !== ok) {
+        const el = ruleRefs.current.get(id)
+        if (!el) continue
+        el.classList.remove('animate-rule-pulse')
+        void el.offsetWidth
+        el.classList.add('animate-rule-pulse')
+      }
+    }
+  }, [report.ruleResults])
+
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div className="grid gap-6 lg:grid-cols-2">
@@ -24,7 +47,7 @@ export function ReportPanel({ report, teams, onRenameTeam }: ReportPanelProps) {
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Разброс сумм весов:{' '}
             <span
-              className={`font-semibold tabular-nums ${
+              className={`font-semibold tabular-nums transition-colors duration-200 ${
                 report.spread === 0 ? 'text-emerald-600 dark:text-emerald-400' : ''
               }`}
             >
@@ -88,7 +111,16 @@ export function ReportPanel({ report, teams, onRenameTeam }: ReportPanelProps) {
               {report.ruleResults.map((ruleResult) => (
                 <li
                   key={ruleResult.ruleId}
-                  className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-sm ${
+                  ref={(node) => {
+                    if (node) ruleRefs.current.set(ruleResult.ruleId, node)
+                    else ruleRefs.current.delete(ruleResult.ruleId)
+                  }}
+                  onAnimationEnd={(event) => {
+                    if (event.animationName === 'rule-pulse') {
+                      event.currentTarget.classList.remove('animate-rule-pulse')
+                    }
+                  }}
+                  className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-sm transition-colors duration-200 ${
                     ruleResult.ok
                       ? 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/10'
                       : 'border-rose-200 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/10'

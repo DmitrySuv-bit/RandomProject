@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { includedParticipants } from '@/domain/participants'
 import { resolvePosition, weightOfPosition } from '@/domain/positions'
 import { useAppStore } from '@/stores/app-store'
@@ -19,6 +19,38 @@ export function ParticipantsTable() {
   const setAllParticipantsIncluded = useAppStore((s) => s.setAllParticipantsIncluded)
   const renameParticipant = useAppStore((s) => s.renameParticipant)
   const setParticipantNickname = useAppStore((s) => s.setParticipantNickname)
+
+  // Подсвечиваем только что добавленных участников и обновлённые прозвища (пропуская первый рендер)
+  const prevParticipantsRef = useRef<Map<string, string> | null>(null)
+  const [addedIds, setAddedIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [updatedNicknameIds, setUpdatedNicknameIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [spinCounts, setSpinCounts] = useState<ReadonlyMap<string, number>>(() => new Map())
+
+  useEffect(() => {
+    const nextMap = new Map(participants.map((p) => [p.id, p.nickname] as const))
+    const prevMap = prevParticipantsRef.current
+    prevParticipantsRef.current = nextMap
+    if (!prevMap) return
+
+    const added = new Set<string>()
+    const renamedNick = new Set<string>()
+    for (const [id, nickname] of nextMap) {
+      if (!prevMap.has(id)) {
+        added.add(id)
+      } else if (prevMap.get(id) !== nickname) {
+        renamedNick.add(id)
+      }
+    }
+    setAddedIds((prev) => (prev.size === 0 && added.size === 0 ? prev : added))
+    setUpdatedNicknameIds((prev) => (prev.size === 0 && renamedNick.size === 0 ? prev : renamedNick))
+    if (added.size === 0 && renamedNick.size === 0) return
+
+    const timer = window.setTimeout(() => {
+      setAddedIds(new Set())
+      setUpdatedNicknameIds(new Set())
+    }, 800)
+    return () => window.clearTimeout(timer)
+  }, [participants])
 
   if (participants.length === 0) {
     return (
@@ -89,10 +121,13 @@ export function ParticipantsTable() {
             // Исключённый затемнён, но остаётся редактируемым; у ФИО и прозвища затемнение
             // переносим с ячейки на кнопку, чтобы открытое поле ввода не выглядело отключённым
             const contentClass = participant.included ? '' : 'opacity-50'
+            const spinCount = spinCounts.get(participant.id) ?? 0
             return (
               <tr
                 key={participant.id}
-                className="border-b border-slate-100 last:border-0 hover:bg-slate-50/80 dark:border-slate-800/60 dark:hover:bg-slate-800/40"
+                className={`border-b border-slate-100 transition-colors duration-150 last:border-0 hover:bg-slate-50/80 dark:border-slate-800/60 dark:hover:bg-slate-800/40 ${
+                  addedIds.has(participant.id) ? 'animate-row-highlight' : ''
+                }`}
               >
                 <td className="px-4 py-2.5">
                   <input
@@ -104,7 +139,9 @@ export function ParticipantsTable() {
                     className={CHECKBOX_CLASS}
                   />
                 </td>
-                <td className={`px-4 py-2.5 text-slate-400 ${contentClass}`}>{index + 1}</td>
+                <td className={`px-4 py-2.5 text-slate-400 transition-opacity duration-200 ${contentClass}`}>
+                  {index + 1}
+                </td>
                 <td className="px-4 py-2.5">
                   <EditableText
                     value={participant.fullName}
@@ -113,11 +150,11 @@ export function ParticipantsTable() {
                     inputLabel={`ФИО: ${participant.fullName}`}
                     maxLength={100}
                     selectAllOnFocus
-                    buttonClassName={`font-medium ${contentClass}`}
+                    buttonClassName={`font-medium transition-opacity duration-200 ${contentClass}`}
                     inputClassName="-my-[3px] font-medium"
                   />
                 </td>
-                <td className={`px-4 py-2.5 ${contentClass}`}>
+                <td className={`px-4 py-2.5 transition-opacity duration-200 ${contentClass}`}>
                   <div className="flex flex-wrap items-center gap-2">
                     <PositionSelect
                       value={participant.position}
@@ -132,26 +169,45 @@ export function ParticipantsTable() {
                   </div>
                 </td>
                 <td className="px-4 py-2.5">
-                  <EditableText
-                    value={participant.nickname}
-                    onCommit={(nickname) => setParticipantNickname(participant.id, nickname)}
-                    title="Изменить прозвище"
-                    inputLabel={`Прозвище: ${participant.fullName}`}
-                    fallback="—"
-                    maxLength={60}
-                    selectAllOnFocus
-                    buttonClassName={`italic text-slate-500 dark:text-slate-400 ${contentClass}`}
-                    inputClassName="-my-[3px] italic"
-                  />
+                  <div
+                    className={`-mx-1 rounded px-1 ${
+                      updatedNicknameIds.has(participant.id) ? 'animate-row-highlight' : ''
+                    }`}
+                  >
+                    <EditableText
+                      value={participant.nickname}
+                      onCommit={(nickname) => setParticipantNickname(participant.id, nickname)}
+                      title="Изменить прозвище"
+                      inputLabel={`Прозвище: ${participant.fullName}`}
+                      fallback="—"
+                      maxLength={60}
+                      selectAllOnFocus
+                      buttonClassName={`italic text-slate-500 transition-opacity duration-200 dark:text-slate-400 ${contentClass}`}
+                      inputClassName="-my-[3px] italic"
+                    />
+                  </div>
                 </td>
                 <td className="px-4 py-2.5">
                   <div className="flex items-center justify-end gap-1">
                     <IconButton
                       title="Другое прозвище"
                       aria-label={`Другое прозвище для ${participant.fullName}`}
-                      onClick={() => regenerateNickname(participant.id)}
+                      onClick={() => {
+                        setSpinCounts((prev) => {
+                          const next = new Map(prev)
+                          next.set(participant.id, spinCount + 1)
+                          return next
+                        })
+                        regenerateNickname(participant.id)
+                      }}
                     >
-                      🎲
+                      <span
+                        key={spinCount}
+                        aria-hidden="true"
+                        className={spinCount > 0 ? 'animate-icon-spin' : undefined}
+                      >
+                        🎲
+                      </span>
                     </IconButton>
                     <IconButton
                       title="Удалить участника"

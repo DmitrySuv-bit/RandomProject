@@ -43,20 +43,20 @@ export function RulesList() {
         return (
           <li
             key={rule.id}
-            className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-800"
+            className="animate-pop-in flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 px-3 py-2 transition-colors duration-200 dark:border-slate-800"
           >
             <input
               type="checkbox"
               checked={rule.enabled}
               onChange={() => toggleRule(rule.id)}
               aria-label={rule.enabled ? 'Отключить правило' : 'Включить правило'}
-              className="size-4 accent-indigo-600"
+              className="size-4 cursor-pointer accent-indigo-600"
             />
             <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${meta.className}`}>
               {meta.label}
             </span>
             <span
-              className={`min-w-0 flex-1 text-sm ${
+              className={`min-w-0 flex-1 text-sm transition-colors duration-150 ${
                 rule.enabled ? '' : 'text-slate-400 line-through dark:text-slate-500'
               }`}
             >

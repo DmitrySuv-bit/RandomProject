@@ -49,8 +49,8 @@ export function TeamSettingsCard() {
               onClick={() => setSizingMode('even')}
               className={
                 sizingMode === 'even'
-                  ? 'rounded-lg bg-white px-3 py-1.5 font-medium text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
-                  : 'rounded-lg px-3 py-1.5 font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  ? 'rounded-lg bg-white px-3 py-1.5 font-medium text-slate-900 shadow-sm transition-all duration-150 dark:bg-slate-700 dark:text-white'
+                  : 'rounded-lg px-3 py-1.5 font-medium text-slate-500 transition-all duration-150 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }
             >
               Поровну
@@ -62,8 +62,8 @@ export function TeamSettingsCard() {
               onClick={() => setSizingMode('limits')}
               className={
                 sizingMode === 'limits'
-                  ? 'rounded-lg bg-white px-3 py-1.5 font-medium text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
-                  : 'rounded-lg px-3 py-1.5 font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  ? 'rounded-lg bg-white px-3 py-1.5 font-medium text-slate-900 shadow-sm transition-all duration-150 dark:bg-slate-700 dark:text-white'
+                  : 'rounded-lg px-3 py-1.5 font-medium text-slate-500 transition-all duration-150 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }
             >
               Границы
@@ -73,7 +73,7 @@ export function TeamSettingsCard() {
       </div>
 
       {sizingMode === 'limits' && (
-        <div className="mt-4 flex flex-wrap gap-6 text-sm">
+        <div className="animate-pop-in mt-4 flex flex-wrap gap-6 text-sm">
           <label className="flex items-center gap-2">
             <span className="font-medium text-slate-500 dark:text-slate-400">Минимум в команде</span>
             <NumberField

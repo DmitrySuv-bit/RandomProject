@@ -22,7 +22,12 @@ export function TeamBadge({ index, className = '' }: TeamBadgeProps) {
         TEAM_COLORS[index % TEAM_COLORS.length]!
       } ${className}`}
     >
-      {index + 1}
+      <span
+        style={{ animationDelay: `${index * 180}ms` }}
+        className="animate-badge-digit inline-block"
+      >
+        {index + 1}
+      </span>
     </span>
   )
 }

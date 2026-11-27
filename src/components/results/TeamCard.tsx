@@ -44,7 +44,8 @@ export function TeamCard({
   return (
     <section
       ref={setNodeRef}
-      className={`flex flex-col rounded-2xl border bg-white p-4 shadow-sm transition-colors dark:bg-slate-900 ${
+      style={{ animationDelay: `${Math.min(index * 50, 250)}ms` }}
+      className={`animate-team-enter flex flex-col rounded-2xl border bg-white p-4 shadow-sm transition-colors duration-200 dark:bg-slate-900 ${
         targeted
           ? 'border-indigo-400 ring-2 ring-indigo-400/60 dark:border-indigo-500'
           : 'border-slate-200 dark:border-slate-800'
@@ -73,7 +74,13 @@ export function TeamCard({
       </header>
 
       {team.memberIds.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-300 p-3 text-center text-sm text-slate-400 dark:border-slate-700 dark:text-slate-500">
+        <p
+          className={`rounded-xl border border-dashed p-3 text-center text-sm transition-colors duration-200 ${
+            targeted
+              ? 'border-indigo-300 text-indigo-500 dark:border-indigo-500/60 dark:text-indigo-400'
+              : 'border-slate-300 text-slate-400 dark:border-slate-700 dark:text-slate-500'
+          }`}
+        >
           Перетащите участника сюда
         </p>
       ) : (

@@ -88,9 +88,12 @@ export function ResultsPage() {
   }, [query, participants, result])
   const matchIds = useMemo(() => new Set(matches.map((m) => m.id)), [matches])
 
+  const [distributeSpinKey, setDistributeSpinKey] = useState(0)
+
   const handleDistribute = () => {
     if (issues.length > 0) return
     clearInsertFeedback()
+    setDistributeSpinKey((k) => k + 1)
     const next = distribute(participants, settings)
     setResult(next)
   }
@@ -254,7 +257,14 @@ export function ResultsPage() {
             💾 Экспорт CSV
           </Button>
           <Button variant="primary" onClick={handleDistribute} disabled={issues.length > 0}>
-            🎲 {result ? 'Перераспределить' : 'Распределить'}
+            <span
+              key={distributeSpinKey}
+              aria-hidden="true"
+              className={distributeSpinKey > 0 ? 'animate-icon-spin' : undefined}
+            >
+              🎲
+            </span>
+            {result ? 'Перераспределить' : 'Распределить'}
           </Button>
         </div>
       </div>
@@ -264,7 +274,7 @@ export function ResultsPage() {
       {result && report ? (
         <>
           {staleResult && (
-            <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+            <div className="animate-pop-in rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
               <p className="font-medium">⚠ Настройки или участники изменились</p>
               <p className="mt-1">
                 Команды ниже рассчитаны по старым параметрам — перераспределите, чтобы обновить

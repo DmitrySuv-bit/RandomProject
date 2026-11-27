@@ -65,7 +65,7 @@ export function ParticipantChip({
           ? 'Исключён из распределения — перераспределите, чтобы обновить состав'
           : 'Перетащите на нужное место'
       }
-      className={`relative flex cursor-grab touch-none select-none items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 active:cursor-grabbing dark:border-slate-700 dark:bg-slate-800 ${
+      className={`relative flex cursor-grab touch-none select-none items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm transition-[box-shadow,border-color,background-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 active:cursor-grabbing dark:border-slate-700 dark:bg-slate-800 ${
         highlighted
           ? 'border-amber-400 bg-amber-50 ring-2 ring-amber-400 dark:border-amber-500/60 dark:bg-amber-500/10 dark:ring-amber-500/60'
           : ''
@@ -102,7 +102,7 @@ export function ParticipantChip({
       {landing && (
         <span
           aria-hidden="true"
-          className={`absolute left-2 right-2 z-20 h-0.5 rounded-full bg-indigo-500 ${
+          className={`animate-drop-line absolute left-2 right-2 z-20 h-0.5 rounded-full bg-indigo-500 ${
             landing === 'before' ? '-top-1' : '-bottom-1'
           }`}
         />

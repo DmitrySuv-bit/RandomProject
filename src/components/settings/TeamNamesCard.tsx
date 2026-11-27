@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/stores/app-store'
 import { Button } from '@/components/ui/Button'
 
@@ -6,6 +7,29 @@ export function TeamNamesCard() {
   const { teamCount, teamNames } = useAppStore((s) => s.settings)
   const setTeamName = useAppStore((s) => s.setTeamName)
   const generateTeamNames = useAppStore((s) => s.generateTeamNames)
+  const [spinKey, setSpinKey] = useState(0)
+  const [highlightNames, setHighlightNames] = useState(false)
+  const timerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    }
+  }, [])
+
+  const handleGenerate = () => {
+    setSpinKey((k) => k + 1)
+    generateTeamNames()
+    setHighlightNames(false)
+    window.requestAnimationFrame(() => {
+      setHighlightNames(true)
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+      timerRef.current = window.setTimeout(() => {
+        setHighlightNames(false)
+        timerRef.current = null
+      }, 750)
+    })
+  }
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -17,14 +41,17 @@ export function TeamNamesCard() {
             названия сразу.
           </p>
         </div>
-        <Button onClick={generateTeamNames} disabled={teamCount === 0}>
-          🎲 Сгенерировать
+        <Button onClick={handleGenerate} disabled={teamCount === 0}>
+          <span key={spinKey} aria-hidden="true" className={spinKey > 0 ? 'animate-icon-spin' : undefined}>
+            🎲
+          </span>
+          Сгенерировать
         </Button>
       </div>
 
       <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: teamCount }, (_, index) => (
-          <label key={index} className="flex items-center gap-2">
+          <label key={index} className="animate-pop-in flex items-center gap-2">
             <span className="w-6 shrink-0 text-right text-xs font-medium tabular-nums text-slate-400 dark:text-slate-500">
               {index + 1}.
             </span>
@@ -35,7 +62,9 @@ export function TeamNamesCard() {
               maxLength={60}
               aria-label={`Название команды ${index + 1}`}
               onChange={(event) => setTeamName(index, event.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:placeholder:text-slate-500"
+              className={`w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 transition-colors placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:placeholder:text-slate-500 ${
+                highlightNames ? 'animate-row-highlight' : ''
+              }`}
             />
           </label>
         ))}

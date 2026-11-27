@@ -31,8 +31,8 @@ export function Header() {
               aria-current={activeTab === id ? 'page' : undefined}
               className={
                 activeTab === id
-                  ? 'rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
-                  : 'rounded-lg px-3 py-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  ? 'rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-sm transition-all duration-150 dark:bg-slate-700 dark:text-white'
+                  : 'rounded-lg px-3 py-1.5 text-sm font-medium text-slate-500 transition-all duration-150 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }
             >
               {label}

@@ -75,8 +75,8 @@ export function RuleBuilder() {
             onClick={() => switchMode(item.id)}
             className={
               mode === item.id
-                ? 'rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
-                : 'rounded-lg px-3 py-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                ? 'rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-sm transition-all duration-150 dark:bg-slate-700 dark:text-white'
+                : 'rounded-lg px-3 py-1.5 text-sm font-medium text-slate-500 transition-all duration-150 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
             }
           >
             {item.label}
@@ -144,7 +144,7 @@ export function RuleBuilder() {
         <Button variant="primary" type="submit" disabled={mode !== 'level-cap' && !enoughParticipants}>
           Добавить правило
         </Button>
-        {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+        {error && <p className="animate-pop-in text-sm text-rose-600 dark:text-rose-400">{error}</p>}
         {!enoughParticipants && mode !== 'level-cap' && (
           <p className="text-sm text-slate-400 dark:text-slate-500">
             Нужно минимум 2 участника — добавьте их на вкладке «Участники».

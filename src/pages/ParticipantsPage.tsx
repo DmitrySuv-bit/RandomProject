@@ -14,6 +14,7 @@ export function ParticipantsPage() {
   const regenerateAllNicknames = useAppStore((s) => s.regenerateAllNicknames)
 
   const [importSummary, setImportSummary] = useState<CsvImportSummary | null>(null)
+  const [diceSpinKey, setDiceSpinKey] = useState(0)
 
   // Счётчик «участвуют / все» — показывается дробью, если кто-то снят с галочки
   const includedCount = includedParticipants(participants).length
@@ -49,8 +50,21 @@ export function ParticipantsPage() {
         <div className="ml-auto flex flex-wrap gap-2">
           <ImportCsvButton onFile={handleCsvFile} />
           <Button onClick={handleDemo}>✨ Заполнить примером</Button>
-          <Button onClick={regenerateAllNicknames} disabled={participants.length === 0}>
-            🎲 Обновить все прозвища
+          <Button
+            onClick={() => {
+              setDiceSpinKey((k) => k + 1)
+              regenerateAllNicknames()
+            }}
+            disabled={participants.length === 0}
+          >
+            <span
+              key={diceSpinKey}
+              aria-hidden="true"
+              className={diceSpinKey > 0 ? 'animate-icon-spin' : undefined}
+            >
+              🎲
+            </span>
+            Обновить все прозвища
           </Button>
         </div>
       </div>
@@ -71,7 +85,7 @@ function ImportBanner({ summary, onClose }: { summary: CsvImportSummary; onClose
   return (
     <div
       role="status"
-      className={`rounded-2xl border p-4 text-sm ${
+      className={`animate-pop-in rounded-2xl border p-4 text-sm ${
         nothing
           ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300'
           : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300'
