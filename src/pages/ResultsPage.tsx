@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AlertCircle, AlertTriangle, Dices, Download, Search, X } from 'lucide-react'
 import {
   DndContext,
   PointerSensor,
@@ -223,47 +224,17 @@ export function ResultsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-xl font-bold">Результат</h2>
-        {result && (
-          <div className="relative">
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400"
-            >
-              🔍
-            </span>
-            <input
-              type="text"
-              value={query}
-              placeholder="Поиск по ФИО…"
-              aria-label="Поиск участника по ФИО"
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') setQuery('')
-              }}
-              className="w-52 rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-10 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:placeholder:text-slate-500"
-            />
-            {query.trim() !== '' && (
-              <span
-                title={matches.length > 0 ? `Найдено: ${matches.length}` : 'Никого не найдено'}
-                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs tabular-nums text-slate-400 dark:text-slate-500"
-              >
-                {matches.length > 0 ? matches.length : '∅'}
-              </span>
-            )}
-          </div>
-        )}
         <div className="ml-auto flex flex-wrap gap-2">
           <Button onClick={handleExport} disabled={!result}>
-            💾 Экспорт CSV
+            <Download className="size-4" aria-hidden="true" />
+            Экспорт CSV
           </Button>
           <Button variant="primary" onClick={handleDistribute} disabled={issues.length > 0}>
-            <span
+            <Dices
               key={distributeSpinKey}
               aria-hidden="true"
-              className={distributeSpinKey > 0 ? 'animate-icon-spin' : undefined}
-            >
-              🎲
-            </span>
+              className={`size-4 ${distributeSpinKey > 0 ? 'animate-icon-spin' : ''}`}
+            />
             {result ? 'Перераспределить' : 'Распределить'}
           </Button>
         </div>
@@ -274,19 +245,66 @@ export function ResultsPage() {
       {result && report ? (
         <>
           {staleResult && (
-            <div className="animate-pop-in rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
-              <p className="font-medium">⚠ Настройки или участники изменились</p>
-              <p className="mt-1">
-                Команды ниже рассчитаны по старым параметрам — перераспределите, чтобы обновить
-                состав.
-              </p>
-              <Button variant="primary" className="mt-2" onClick={handleDistribute}>
-                🎲 Перераспределить
+            <div className="animate-pop-in flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="font-medium">Настройки или участники изменились</p>
+                  <p className="mt-0.5 opacity-90">
+                    Команды ниже рассчитаны по старым параметрам — перераспределите, чтобы обновить
+                    состав.
+                  </p>
+                </div>
+              </div>
+              <Button variant="primary" onClick={handleDistribute}>
+                <Dices className="size-4" aria-hidden="true" />
+                Перераспределить
               </Button>
             </div>
           )}
 
           <ReportPanel report={report} teams={result.teams} onRenameTeam={renameTeam} />
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Команды · {result.teams.length}
+            </h3>
+            <div className="relative">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="text"
+                value={query}
+                placeholder="Поиск по ФИО…"
+                aria-label="Поиск участника по ФИО"
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') setQuery('')
+                }}
+                className="w-60 rounded-xl border border-slate-300 bg-white py-1.5 pl-9 pr-14 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:placeholder:text-slate-500"
+              />
+              {query.trim() !== '' && (
+                <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+                  <span
+                    title={matches.length > 0 ? `Найдено: ${matches.length}` : 'Никого не найдено'}
+                    className="pointer-events-none text-xs font-medium tabular-nums text-slate-400 dark:text-slate-500"
+                  >
+                    {matches.length > 0 ? matches.length : '∅'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    aria-label="Очистить поиск"
+                    className="rounded p-0.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
 
           <DndContext
             sensors={sensors}
@@ -294,7 +312,16 @@ export function ResultsPage() {
             onDragStart={clearInsertFeedback}
             onDragEnd={handleDragEnd}
           >
-            <div ref={gridRef} className="grid gap-4 sm:grid-cols-2">
+            <div
+              ref={gridRef}
+              className={`grid gap-4 ${
+                result.teams.length === 1
+                  ? 'grid-cols-1'
+                  : result.teams.length === 2
+                    ? 'sm:grid-cols-2'
+                    : 'sm:grid-cols-2 xl:grid-cols-3'
+              }`}
+            >
               {result.teams.map((team, index) => (
                 <TeamCard
                   key={team.id}
@@ -350,7 +377,10 @@ function IssuesBlock({
 }) {
   return (
     <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300">
-      <p className="font-medium">Распределение сейчас невозможно:</p>
+      <p className="flex items-center gap-2 font-medium">
+        <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+        Распределение сейчас невозможно:
+      </p>
       <ul className="mt-1.5 list-inside list-disc space-y-0.5">
         {issues.map((issue) => (
           <li key={issue.message}>{issue.message}</li>
@@ -376,8 +406,11 @@ function EmptyState({
   const ready = includedCount > 0
   return (
     <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
-      <div className="text-5xl" aria-hidden="true">
-        🎲
+      <div
+        className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400"
+        aria-hidden="true"
+      >
+        <Dices className="size-8" />
       </div>
       <p className="mt-4 text-lg font-medium">
         {ready ? 'Всё готово к жеребьёвке' : totalCount === 0 ? 'Пока некого распределять' : 'Все участники исключены'}

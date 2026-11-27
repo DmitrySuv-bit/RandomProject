@@ -1,9 +1,11 @@
 import { useDraggable, useDndContext, useDroppable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
+import { GripVertical } from 'lucide-react'
 import { landsAfter, verticalCenter } from '@/domain/drop-position'
 import { resolvePosition } from '@/domain/positions'
 import type { Participant } from '@/domain/types'
 import { useAppStore } from '@/stores/app-store'
+import { positionBadgeClass } from '@/components/ui/position-badge'
 
 interface ParticipantChipProps {
   participant: Participant
@@ -65,7 +67,7 @@ export function ParticipantChip({
           ? 'Исключён из распределения — перераспределите, чтобы обновить состав'
           : 'Перетащите на нужное место'
       }
-      className={`relative flex cursor-grab touch-none select-none items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm transition-[box-shadow,border-color,background-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 active:cursor-grabbing dark:border-slate-700 dark:bg-slate-800 ${
+      className={`group relative flex cursor-grab touch-none select-none items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm shadow-sm transition-[box-shadow,border-color,background-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 active:cursor-grabbing dark:border-slate-700 dark:bg-slate-800 ${
         highlighted
           ? 'border-amber-400 bg-amber-50 ring-2 ring-amber-400 dark:border-amber-500/60 dark:bg-amber-500/10 dark:ring-amber-500/60'
           : ''
@@ -73,10 +75,16 @@ export function ParticipantChip({
         isDragging ? 'z-10 opacity-50 ring-2 ring-indigo-400' : ''
       } ${justInserted && !isDragging ? 'z-10 animate-chip-insert' : ''}`}
     >
+      <GripVertical
+        aria-hidden="true"
+        className="size-3.5 shrink-0 text-slate-300 transition-colors group-hover:text-slate-400 dark:text-slate-600 dark:group-hover:text-slate-400"
+      />
       <span className={`flex min-w-0 flex-1 items-center gap-2.5 ${excluded ? 'opacity-50' : ''}`}>
         <span
           title={info?.label ?? String(participant.position)}
-          className="w-8 shrink-0 rounded-full bg-slate-100 py-0.5 text-center text-[11px] font-bold text-slate-500 dark:bg-slate-700 dark:text-slate-300"
+          className={`w-8 shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold ${positionBadgeClass(
+            participant.position,
+          )}`}
         >
           {info?.short ?? '?'}
         </span>

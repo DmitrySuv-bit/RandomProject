@@ -1,4 +1,5 @@
 import { useRef, type ChangeEvent } from 'react'
+import { Upload } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 
 interface ImportCsvButtonProps {
@@ -26,7 +27,10 @@ export function ImportCsvButton({ onFile }: ImportCsvButtonProps) {
         aria-label="CSV-файл со списком участников"
         onChange={handleChange}
       />
-      <Button onClick={() => inputRef.current?.click()}>📄 Импорт CSV</Button>
+      <Button onClick={() => inputRef.current?.click()}>
+        <Upload className="size-4" aria-hidden="true" />
+        Импорт CSV
+      </Button>
     </>
   )
 }

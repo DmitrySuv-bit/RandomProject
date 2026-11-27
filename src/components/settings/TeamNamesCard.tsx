@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Dices } from 'lucide-react'
 import { useAppStore } from '@/stores/app-store'
 import { Button } from '@/components/ui/Button'
 
@@ -42,14 +43,16 @@ export function TeamNamesCard() {
           </p>
         </div>
         <Button onClick={handleGenerate} disabled={teamCount === 0}>
-          <span key={spinKey} aria-hidden="true" className={spinKey > 0 ? 'animate-icon-spin' : undefined}>
-            🎲
-          </span>
+          <Dices
+            key={spinKey}
+            aria-hidden="true"
+            className={`size-4 ${spinKey > 0 ? 'animate-icon-spin' : ''}`}
+          />
           Сгенерировать
         </Button>
       </div>
 
-      <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-4 grid gap-2 sm:grid-cols-2">
         {Array.from({ length: teamCount }, (_, index) => (
           <label key={index} className="animate-pop-in flex items-center gap-2">
             <span className="w-6 shrink-0 text-right text-xs font-medium tabular-nums text-slate-400 dark:text-slate-500">

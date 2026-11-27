@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
+import { X } from 'lucide-react'
 import { describeRule } from '@/domain/rules'
 import type { Rule } from '@/domain/types'
 import { useAppStore } from '@/stores/app-store'
-import { IconButton } from '@/components/ui/IconButton'
+import { ConfirmIconButton } from '@/components/ui/ConfirmButton'
 
 const TYPE_META: Record<Rule['type'], { label: string; className: string }> = {
   together: {
@@ -62,13 +63,12 @@ export function RulesList() {
             >
               {describeRule(rule, (id) => byId.get(id))}
             </span>
-            <IconButton
+            <ConfirmIconButton
               title="Удалить правило"
-              aria-label="Удалить правило"
-              onClick={() => removeRule(rule.id)}
-            >
-              ✕
-            </IconButton>
+              ariaLabel="Удалить правило"
+              onConfirm={() => removeRule(rule.id)}
+              icon={<X className="size-4" aria-hidden="true" />}
+            />
           </li>
         )
       })}

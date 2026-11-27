@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { ArrowRight, Dices, Sparkles, X } from 'lucide-react'
 import { makeDemoParticipants } from '@/domain/demo'
 import { includedParticipants } from '@/domain/participants'
 import { useAppStore, type CsvImportSummary } from '@/stores/app-store'
+import { useUiStore } from '@/stores/ui-store'
 import { Button } from '@/components/ui/Button'
 import { AddParticipantForm } from '@/components/participants/AddParticipantForm'
 import { ImportCsvButton } from '@/components/participants/ImportCsvButton'
@@ -12,6 +14,7 @@ export function ParticipantsPage() {
   const addParticipants = useAppStore((s) => s.addParticipants)
   const importParticipantsCsv = useAppStore((s) => s.importParticipantsCsv)
   const regenerateAllNicknames = useAppStore((s) => s.regenerateAllNicknames)
+  const setActiveTab = useUiStore((s) => s.setActiveTab)
 
   const [importSummary, setImportSummary] = useState<CsvImportSummary | null>(null)
   const [diceSpinKey, setDiceSpinKey] = useState(0)
@@ -49,7 +52,10 @@ export function ParticipantsPage() {
 
         <div className="ml-auto flex flex-wrap gap-2">
           <ImportCsvButton onFile={handleCsvFile} />
-          <Button onClick={handleDemo}>✨ Заполнить примером</Button>
+          <Button onClick={handleDemo}>
+            <Sparkles className="size-4" aria-hidden="true" />
+            Заполнить примером
+          </Button>
           <Button
             onClick={() => {
               setDiceSpinKey((k) => k + 1)
@@ -57,13 +63,11 @@ export function ParticipantsPage() {
             }}
             disabled={participants.length === 0}
           >
-            <span
+            <Dices
               key={diceSpinKey}
               aria-hidden="true"
-              className={diceSpinKey > 0 ? 'animate-icon-spin' : undefined}
-            >
-              🎲
-            </span>
+              className={`size-4 ${diceSpinKey > 0 ? 'animate-icon-spin' : ''}`}
+            />
             Обновить все прозвища
           </Button>
         </div>
@@ -74,6 +78,15 @@ export function ParticipantsPage() {
       <AddParticipantForm />
 
       <ParticipantsTable />
+
+      {participants.length > 0 && (
+        <div className="flex justify-end">
+          <Button variant="ghost" onClick={() => setActiveTab('settings')}>
+            Перейти к настройкам
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
+      )}
     </div>
   )
 }
@@ -111,7 +124,7 @@ function ImportBanner({ summary, onClose }: { summary: CsvImportSummary; onClose
           aria-label="Закрыть"
           className="rounded-lg p-1 opacity-60 transition-opacity hover:opacity-100"
         >
-          ✕
+          <X className="size-4" aria-hidden="true" />
         </button>
       </div>
     </div>

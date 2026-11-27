@@ -1,4 +1,5 @@
 import { useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { Pencil } from 'lucide-react'
 
 interface EditableTextProps {
   value: string
@@ -23,7 +24,7 @@ interface EditableTextProps {
 }
 
 const BUTTON_BASE =
-  'block w-full min-w-0 rounded-sm text-left hover:underline hover:decoration-dotted hover:decoration-slate-400 hover:underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:decoration-slate-500'
+  'group flex w-full min-w-0 items-center gap-1.5 rounded-sm text-left hover:underline hover:decoration-dotted hover:decoration-slate-400 hover:underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:decoration-slate-500'
 const INPUT_BASE =
   'block w-full min-w-0 rounded-md border border-indigo-400 bg-white px-2 py-0.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-indigo-500 dark:bg-slate-900 dark:text-white'
 
@@ -54,9 +55,15 @@ export function EditableText({
         type="button"
         onClick={onCommit ? () => setEditing(true) : undefined}
         title={onCommit ? title : undefined}
-        className={`${BUTTON_BASE} ${buttonClassName}`}
+        className={BUTTON_BASE}
       >
-        {value || fallback}
+        <span className={`min-w-0 ${buttonClassName}`}>{value || fallback}</span>
+        {onCommit && (
+          <Pencil
+            aria-hidden="true"
+            className="size-3 shrink-0 text-slate-400 opacity-0 transition-opacity group-hover:opacity-75 group-focus-visible:opacity-75 dark:text-slate-500"
+          />
+        )}
       </button>
     )
   }

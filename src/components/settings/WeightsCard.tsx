@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Plus, RotateCcw, Trash2 } from 'lucide-react'
 import {
   DEFAULT_WEIGHTS,
   POSITIONS,
@@ -7,7 +8,8 @@ import {
 } from '@/domain/positions'
 import { useAppStore } from '@/stores/app-store'
 import { Button } from '@/components/ui/Button'
-import { IconButton } from '@/components/ui/IconButton'
+import { ConfirmIconButton } from '@/components/ui/ConfirmButton'
+import { positionBadgeClass } from '@/components/ui/position-badge'
 import { NumberField } from './NumberField'
 
 const DEFAULT_CUSTOM_WEIGHT = 3
@@ -55,6 +57,7 @@ export function WeightsCard() {
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="text-base font-semibold">Веса рангов</h3>
         <Button variant="ghost" onClick={resetToDefaults} disabled={isDefault} className="ml-auto">
+          <RotateCcw className="size-3.5" aria-hidden="true" />
           По умолчанию (1–6)
         </Button>
       </div>
@@ -70,7 +73,7 @@ export function WeightsCard() {
           >
             <span
               title={position.label}
-              className="w-9 rounded-full bg-slate-100 py-0.5 text-center text-xs font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+              className={`w-9 rounded-full py-0.5 text-center text-xs font-bold ${positionBadgeClass(position.id)}`}
             >
               {position.short}
             </span>
@@ -135,7 +138,8 @@ export function WeightsCard() {
             className="w-20"
           />
           <Button onClick={handleAdd} disabled={!canAdd} title={duplicate ? 'Такой ранг уже есть' : undefined}>
-            ➕ Добавить
+            <Plus className="size-4" aria-hidden="true" />
+            Добавить
           </Button>
         </div>
       </div>
@@ -168,19 +172,17 @@ function CustomPositionRow({ position, usage, onWeight, onRemove }: CustomPositi
         ariaLabel={`Вес ранга ${position.label}`}
         className="w-20"
       />
-      <IconButton
-        onClick={onRemove}
-        disabled={!usage.used ? undefined : true}
+      <ConfirmIconButton
+        onConfirm={onRemove}
+        disabled={usage.used}
         title={
           usage.used
             ? `Нельзя удалить: используется (${usage.count}) — сначала снимите ранг с участников и правил`
             : 'Удалить ранг'
         }
-        aria-label={`Удалить ранг ${position.label}`}
-        className={usage.used ? 'opacity-40' : ''}
-      >
-        🗑️
-      </IconButton>
+        ariaLabel={`Удалить ранг ${position.label}`}
+        icon={<Trash2 className="size-4" aria-hidden="true" />}
+      />
     </div>
   )
 }

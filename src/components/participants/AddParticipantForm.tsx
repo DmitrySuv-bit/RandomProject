@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { UserPlus } from 'lucide-react'
 import { POSITIONS, type Position } from '@/domain/positions'
 import { useAppStore } from '@/stores/app-store'
 import { Button } from '@/components/ui/Button'
@@ -32,6 +33,7 @@ export function AddParticipantForm() {
       />
       <PositionSelect value={position} onChange={setPosition} />
       <Button variant="primary" type="submit" disabled={!fullName.trim()}>
+        <UserPlus className="size-4" aria-hidden="true" />
         Добавить
       </Button>
     </form>

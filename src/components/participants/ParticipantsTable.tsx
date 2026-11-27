@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { Dices, Trash2, Users } from 'lucide-react'
 import { includedParticipants } from '@/domain/participants'
 import { resolvePosition, weightOfPosition } from '@/domain/positions'
 import { useAppStore } from '@/stores/app-store'
 import { EditableText } from '@/components/ui/EditableText'
+import { ConfirmIconButton } from '@/components/ui/ConfirmButton'
 import { IconButton } from '@/components/ui/IconButton'
+import { positionBadgeClass } from '@/components/ui/position-badge'
 import { PositionSelect } from './PositionSelect'
 
 const CHECKBOX_CLASS = 'size-4 cursor-pointer accent-indigo-600'
@@ -55,8 +58,11 @@ export function ParticipantsTable() {
   if (participants.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
-        <div className="text-5xl" aria-hidden="true">
-          🐾
+        <div
+          className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400"
+          aria-hidden="true"
+        >
+          <Users className="size-8" />
         </div>
         <p className="mt-4 text-lg font-medium">Список пуст</p>
         <p className="mt-1 text-slate-500 dark:text-slate-400">
@@ -91,26 +97,26 @@ export function ParticipantsTable() {
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-left text-xs font-medium uppercase tracking-wide text-slate-400 dark:border-slate-800">
-            <th scope="col" className="w-12 px-4 py-3 font-medium">
+            <th scope="col" className="w-11 px-3 py-3 font-medium sm:w-12 sm:px-4">
               <SelectAllCheckbox
                 allIncluded={allIncluded}
                 someExcluded={!allIncluded && !allExcluded}
                 onChange={() => setAllParticipantsIncluded(!allIncluded)}
               />
             </th>
-            <th scope="col" className="w-12 px-4 py-3 font-medium">
+            <th scope="col" className="hidden w-12 px-4 py-3 font-medium sm:table-cell">
               №
             </th>
-            <th scope="col" className="px-4 py-3 font-medium">
+            <th scope="col" className="px-3 py-3 font-medium sm:px-4">
               ФИО
             </th>
-            <th scope="col" className="px-4 py-3 font-medium">
+            <th scope="col" className="px-3 py-3 font-medium sm:px-4">
               Ранг
             </th>
-            <th scope="col" className="px-4 py-3 font-medium">
+            <th scope="col" className="px-3 py-3 font-medium sm:px-4">
               Прозвище
             </th>
-            <th scope="col" className="w-20 px-4 py-3 font-medium">
+            <th scope="col" className="w-20 px-3 py-3 font-medium sm:px-4">
               <span className="sr-only">Действия</span>
             </th>
           </tr>
@@ -129,7 +135,7 @@ export function ParticipantsTable() {
                   addedIds.has(participant.id) ? 'animate-row-highlight' : ''
                 }`}
               >
-                <td className="px-4 py-2.5">
+                <td className="px-3 py-2.5 sm:px-4">
                   <input
                     type="checkbox"
                     checked={participant.included}
@@ -139,10 +145,12 @@ export function ParticipantsTable() {
                     className={CHECKBOX_CLASS}
                   />
                 </td>
-                <td className={`px-4 py-2.5 text-slate-400 transition-opacity duration-200 ${contentClass}`}>
+                <td
+                  className={`hidden px-4 py-2.5 text-slate-400 transition-opacity duration-200 sm:table-cell ${contentClass}`}
+                >
                   {index + 1}
                 </td>
-                <td className="px-4 py-2.5">
+                <td className="px-3 py-2.5 sm:px-4">
                   <EditableText
                     value={participant.fullName}
                     onCommit={(fullName) => renameParticipant(participant.id, fullName)}
@@ -154,21 +162,23 @@ export function ParticipantsTable() {
                     inputClassName="-my-[3px] font-medium"
                   />
                 </td>
-                <td className={`px-4 py-2.5 transition-opacity duration-200 ${contentClass}`}>
-                  <div className="flex flex-wrap items-center gap-2">
+                <td className={`px-3 py-2.5 transition-opacity duration-200 sm:px-4 ${contentClass}`}>
+                  <div className="flex items-center gap-2">
+                    <span
+                      title={`${info?.label ?? participant.position}: вес ${weightOfPosition(participant.position, settings)}`}
+                      className={`w-8 shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold ${positionBadgeClass(
+                        participant.position,
+                      )}`}
+                    >
+                      {info?.short ?? '?'}
+                    </span>
                     <PositionSelect
                       value={participant.position}
                       onChange={(position) => updateParticipant(participant.id, { position })}
                     />
-                    <span
-                      title={`${info?.label ?? participant.position}: вес ${weightOfPosition(participant.position, settings)}`}
-                      className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400"
-                    >
-                      {info?.short ?? '?'} · {weightOfPosition(participant.position, settings)}
-                    </span>
                   </div>
                 </td>
-                <td className="px-4 py-2.5">
+                <td className="px-3 py-2.5 sm:px-4">
                   <div
                     className={`-mx-1 rounded px-1 ${
                       updatedNicknameIds.has(participant.id) ? 'animate-row-highlight' : ''
@@ -187,7 +197,7 @@ export function ParticipantsTable() {
                     />
                   </div>
                 </td>
-                <td className="px-4 py-2.5">
+                <td className="px-3 py-2.5 sm:px-4">
                   <div className="flex items-center justify-end gap-1">
                     <IconButton
                       title="Другое прозвище"
@@ -201,21 +211,18 @@ export function ParticipantsTable() {
                         regenerateNickname(participant.id)
                       }}
                     >
-                      <span
+                      <Dices
                         key={spinCount}
                         aria-hidden="true"
-                        className={spinCount > 0 ? 'animate-icon-spin' : undefined}
-                      >
-                        🎲
-                      </span>
+                        className={`size-4 ${spinCount > 0 ? 'animate-icon-spin' : ''}`}
+                      />
                     </IconButton>
-                    <IconButton
+                    <ConfirmIconButton
                       title="Удалить участника"
-                      aria-label={`Удалить ${participant.fullName}`}
-                      onClick={() => removeParticipant(participant.id)}
-                    >
-                      🗑️
-                    </IconButton>
+                      ariaLabel={`Удалить ${participant.fullName}`}
+                      onConfirm={() => removeParticipant(participant.id)}
+                      icon={<Trash2 className="size-4" aria-hidden="true" />}
+                    />
                   </div>
                 </td>
               </tr>

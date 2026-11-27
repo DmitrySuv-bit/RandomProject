@@ -64,13 +64,22 @@ export function TeamCard({
             />
           </h3>
         </div>
-        <span
+        <div
           title={`${count} участников, суммарный вес ${totalWeight}`}
-          className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium tabular-nums text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+          className="flex shrink-0 items-center gap-1 text-xs tabular-nums"
         >
-          {count} чел · Σ {totalWeight}
-          {avgWeight !== null ? ` · ⌀ ${avgWeight}` : ''}
-        </span>
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+            {count} чел
+          </span>
+          <span className="rounded-full bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+            Σ {totalWeight}
+          </span>
+          {avgWeight !== null && (
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+              ⌀ {avgWeight}
+            </span>
+          )}
+        </div>
       </header>
 
       {team.memberIds.length === 0 ? (

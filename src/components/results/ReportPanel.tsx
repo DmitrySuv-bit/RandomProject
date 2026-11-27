@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { Check, X } from 'lucide-react'
 import type { Report, Team } from '@/domain/types'
 import { EditableTeamName } from './EditableTeamName'
 import { TeamBadge } from './TeamBadge'
@@ -107,7 +108,7 @@ export function ReportPanel({ report, teams, onRenameTeam }: ReportPanelProps) {
               Правил нет — распределение зависит только от весов и рандома.
             </p>
           ) : (
-            <ul className="mt-2 space-y-1.5">
+            <ul className="mt-2 max-h-60 space-y-1.5 overflow-y-auto pr-1">
               {report.ruleResults.map((ruleResult) => (
                 <li
                   key={ruleResult.ruleId}
@@ -128,11 +129,11 @@ export function ReportPanel({ report, teams, onRenameTeam }: ReportPanelProps) {
                 >
                   <span
                     aria-hidden="true"
-                    className={`mt-0.5 font-bold ${
+                    className={`mt-0.5 shrink-0 ${
                       ruleResult.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                     }`}
                   >
-                    {ruleResult.ok ? '✓' : '✕'}
+                    {ruleResult.ok ? <Check className="size-4" /> : <X className="size-4" />}
                   </span>
                   <span className="min-w-0">
                     <span className="block">{ruleResult.label}</span>

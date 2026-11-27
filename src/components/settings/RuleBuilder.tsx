@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { BarChart3, Plus, Unlink, Users, type LucideIcon } from 'lucide-react'
 import { resolvePositions, type Position } from '@/domain/positions'
 import type { Participant } from '@/domain/types'
 import { useAppStore } from '@/stores/app-store'
@@ -6,10 +7,10 @@ import { Button } from '@/components/ui/Button'
 
 type RuleMode = 'together' | 'separate' | 'level-cap'
 
-const MODES: ReadonlyArray<{ id: RuleMode; label: string }> = [
-  { id: 'together', label: '🤝 Вместе' },
-  { id: 'separate', label: '⚡ Раздельно' },
-  { id: 'level-cap', label: '📊 Лимит ранга' },
+const MODES: ReadonlyArray<{ id: RuleMode; label: string; Icon: LucideIcon }> = [
+  { id: 'together', label: 'Вместе', Icon: Users },
+  { id: 'separate', label: 'Раздельно', Icon: Unlink },
+  { id: 'level-cap', label: 'Лимит ранга', Icon: BarChart3 },
 ]
 
 /** Конструктор правил: пары «вместе»/«раздельно» и лимиты рангов */
@@ -66,20 +67,21 @@ export function RuleBuilder() {
         aria-label="Тип правила"
         className="inline-flex flex-wrap rounded-xl bg-slate-200/60 p-1 dark:bg-slate-800/60"
       >
-        {MODES.map((item) => (
+        {MODES.map(({ id, label, Icon }) => (
           <button
-            key={item.id}
+            key={id}
             type="button"
             role="radio"
-            aria-checked={mode === item.id}
-            onClick={() => switchMode(item.id)}
+            aria-checked={mode === id}
+            onClick={() => switchMode(id)}
             className={
-              mode === item.id
-                ? 'rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-sm transition-all duration-150 dark:bg-slate-700 dark:text-white'
-                : 'rounded-lg px-3 py-1.5 text-sm font-medium text-slate-500 transition-all duration-150 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              mode === id
+                ? 'inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-sm transition-all duration-150 dark:bg-slate-700 dark:text-white'
+                : 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-500 transition-all duration-150 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
             }
           >
-            {item.label}
+            <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+            {label}
           </button>
         ))}
       </div>
@@ -142,6 +144,7 @@ export function RuleBuilder() {
 
       <div className="flex min-h-8 flex-wrap items-center gap-3">
         <Button variant="primary" type="submit" disabled={mode !== 'level-cap' && !enoughParticipants}>
+          <Plus className="size-4" aria-hidden="true" />
           Добавить правило
         </Button>
         {error && <p className="animate-pop-in text-sm text-rose-600 dark:text-rose-400">{error}</p>}

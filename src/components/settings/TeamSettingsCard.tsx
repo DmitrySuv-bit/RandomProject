@@ -1,3 +1,4 @@
+import { AlertTriangle, Check } from 'lucide-react'
 import { includedParticipants } from '@/domain/participants'
 import { useAppStore } from '@/stores/app-store'
 import { NumberField } from './NumberField'
@@ -181,18 +182,18 @@ function SizingSummary({ count, total, teamCount, sizingMode, minSize, maxSize }
 
 function Ok({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mt-4 text-sm text-emerald-600 dark:text-emerald-400">
-      <span aria-hidden="true">✓ </span>
-      {children}
+    <p className="mt-4 flex items-start gap-1.5 text-sm text-emerald-600 dark:text-emerald-400">
+      <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <span>{children}</span>
     </p>
   )
 }
 
 function Warn({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mt-4 text-sm text-amber-600 dark:text-amber-400">
-      <span aria-hidden="true">⚠ </span>
-      {children}
+    <p className="mt-4 flex items-start gap-1.5 text-sm text-amber-600 dark:text-amber-400">
+      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <span>{children}</span>
     </p>
   )
 }
