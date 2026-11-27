@@ -6,9 +6,9 @@ import { DEFAULT_SETTINGS } from '@/stores/app-store'
 
 function setup(): { result: DistributionResult; participants: Participant[]; settings: Settings } {
   const participants: Participant[] = [
-    { id: 'p1', fullName: 'Иванов Иван', position: 'senior-plus', nickname: 'Дикая утка', included: true },
-    { id: 'p2', fullName: 'Петров Пётр', position: 'junior-minus', nickname: 'Задумчивый медведь', included: true },
-    { id: 'p3', fullName: 'Семёнова Анна', position: 'middle-plus', nickname: 'Неопознанный енот', included: true },
+    { id: 'p1', fullName: 'Иванов Иван', position: 'chief-engineer', nickname: 'Дикая утка', included: true },
+    { id: 'p2', fullName: 'Петров Пётр', position: 'programmer', nickname: 'Задумчивый медведь', included: true },
+    { id: 'p3', fullName: 'Семёнова Анна', position: 'lead-engineer', nickname: 'Неопознанный енот', included: true },
   ]
   const result: DistributionResult = {
     teams: [
@@ -28,16 +28,16 @@ describe('teamsToCsv', () => {
     const lines = teamsToCsv(result, participants, settings).split('\r\n')
 
     expect(lines[0]).toBe('Команда;ФИО;Ранг;Прозвище;Вес')
-    expect(lines[1]).toBe('Команда 1;Иванов Иван;Senior plus;Дикая утка;6')
-    expect(lines[2]).toBe('Команда 1;Петров Пётр;Junior minus;Задумчивый медведь;1')
-    expect(lines[3]).toBe('Команда 2;Семёнова Анна;Middle plus;Неопознанный енот;4')
+    expect(lines[1]).toBe('Команда 1;Иванов Иван;Главный инженер программист;Дикая утка;5')
+    expect(lines[2]).toBe('Команда 1;Петров Пётр;Программист;Задумчивый медведь;1')
+    expect(lines[3]).toBe('Команда 2;Семёнова Анна;Ведущий инженер программист;Неопознанный енот;4')
     expect(lines).toHaveLength(4)
   })
 
   it('использует настраиваемые веса', () => {
     const { result, participants } = setup()
     const settings = setup().settings
-    settings.weights['junior-minus'] = 2
+    settings.weights['programmer'] = 2
     const lines = teamsToCsv(result, participants, settings).split('\r\n')
     expect(lines[2]).toContain(';2')
   })
@@ -45,14 +45,14 @@ describe('teamsToCsv', () => {
   it('экранирует точку с запятой и кавычки в ФИО', () => {
     const { result, settings } = setup()
     const participants: Participant[] = [
-      { id: 'p1', fullName: 'Иванов; "странный"', position: 'junior-minus', nickname: 'Пёс', included: true },
+      { id: 'p1', fullName: 'Иванов; "странный"', position: 'programmer', nickname: 'Пёс', included: true },
     ]
     const csv = teamsToCsv(
       { ...result, teams: [{ id: 't1', name: 'Команда 1', memberIds: ['p1'] }] },
       participants,
       settings,
     )
-    expect(csv.split('\r\n')[1]).toBe('Команда 1;"Иванов; ""странный""";Junior minus;Пёс;1')
+    expect(csv.split('\r\n')[1]).toBe('Команда 1;"Иванов; ""странный""";Программист;Пёс;1')
   })
 
   it('пропускает неизвестных участников без падения', () => {
@@ -72,9 +72,9 @@ describe('round-trip: экспорт → импорт', () => {
     const csv = teamsToCsv(result, participants, settings)
     const parsed = parseParticipantsCsv(csv, settings.customPositions)
     expect(parsed.rows).toEqual([
-      { fullName: 'Иванов Иван', position: 'senior-plus', nickname: 'Дикая утка' },
-      { fullName: 'Петров Пётр', position: 'junior-minus', nickname: 'Задумчивый медведь' },
-      { fullName: 'Семёнова Анна', position: 'middle-plus', nickname: 'Неопознанный енот' },
+      { fullName: 'Иванов Иван', position: 'chief-engineer', nickname: 'Дикая утка' },
+      { fullName: 'Петров Пётр', position: 'programmer', nickname: 'Задумчивый медведь' },
+      { fullName: 'Семёнова Анна', position: 'lead-engineer', nickname: 'Неопознанный енот' },
     ])
     expect(parsed.unrecognizedRanks).toEqual([])
     expect(parsed.skippedLines).toBe(0)
@@ -83,7 +83,7 @@ describe('round-trip: экспорт → импорт', () => {
   it('ФИО с точкой с запятой и кавычками переживает экспорт и импорт', () => {
     const { result, settings } = setup()
     const participants: Participant[] = [
-      { id: 'p1', fullName: 'Иванов; "странный"', position: 'junior-minus', nickname: 'Пёс', included: true },
+      { id: 'p1', fullName: 'Иванов; "странный"', position: 'programmer', nickname: 'Пёс', included: true },
     ]
     const csv = teamsToCsv(
       { ...result, teams: [{ id: 't1', name: 'Команда 1', memberIds: ['p1'] }] },
@@ -92,7 +92,7 @@ describe('round-trip: экспорт → импорт', () => {
     )
     const parsed = parseParticipantsCsv(csv)
     expect(parsed.rows).toEqual([
-      { fullName: 'Иванов; "странный"', position: 'junior-minus', nickname: 'Пёс' },
+      { fullName: 'Иванов; "странный"', position: 'programmer', nickname: 'Пёс' },
     ])
   })
 
@@ -111,7 +111,7 @@ describe('round-trip: экспорт → импорт', () => {
     const parsed = parseParticipantsCsv(csv)
     expect(parsed.unrecognizedRanks).toEqual([{ label: 'Тимлид', weight: 7 }])
     expect(parsed.rows).toEqual([
-      { fullName: 'Иванов Иван', position: 'junior-minus', nickname: 'Пёс' },
+      { fullName: 'Иванов Иван', position: 'programmer', nickname: 'Пёс' },
     ])
   })
 })

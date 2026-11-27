@@ -7,14 +7,13 @@ import type { LevelCapRule, Participant, Settings } from '@/domain/types'
 import { DEFAULT_SETTINGS } from '@/stores/app-store'
 
 function makeParticipants(defs: ReadonlyArray<[string, Position | number]>): Participant[] {
-  // Position — конкретный ранг; number — вес (ранг подбирается под вес 1–6)
+  // Position — конкретный ранг; number — вес (ранг подбирается под вес 1–5)
   const byWeight: Record<number, Position> = {
-    1: 'junior-minus',
-    2: 'junior-plus',
-    3: 'middle-minus',
-    4: 'middle-plus',
-    5: 'senior-minus',
-    6: 'senior-plus',
+    1: 'programmer',
+    2: 'engineer',
+    3: 'senior-engineer',
+    4: 'lead-engineer',
+    5: 'chief-engineer',
   }
   return defs.map(([fullName, positionOrWeight]) => ({
     id: uid(),
@@ -34,9 +33,9 @@ const SEED = 42
 describe('distribute — базовые свойства', () => {
   it('каждый участник ровно в одной команде', () => {
     const participants = makeParticipants([
-      ['А', 1], ['Б', 2], ['В', 3], ['Г', 4], ['Д', 5], ['Е', 6],
-      ['Ж', 1], ['З', 2], ['И', 3], ['К', 4], ['Л', 5], ['М', 6],
-      ['Н', 1], ['О', 2], ['П', 3], ['Р', 4], ['С', 5], ['Т', 6],
+      ['А', 1], ['Б', 2], ['В', 3], ['Г', 4], ['Д', 5], ['Е', 5],
+      ['Ж', 1], ['З', 2], ['И', 3], ['К', 4], ['Л', 5], ['М', 5],
+      ['Н', 1], ['О', 2], ['П', 3], ['Р', 4], ['С', 5], ['Т', 5],
       ['У', 1], ['Ф', 2], ['Х', 3], ['Ц', 4], ['Ч', 5],
     ])
     const result = distribute(participants, makeSettings({ teamCount: 4 }), { seed: SEED })
@@ -159,26 +158,26 @@ describe('distribute — правила', () => {
   })
 
   it('лимит ранга выполняется', () => {
-    // 6 × senior plus, 3 команды, лимит 2 → ровно по 2
+    // 6 × chief-engineer, 3 команды, лимит 2 → ровно по 2
     const participants = makeParticipants([
-      ['С1', 'senior-plus'], ['С2', 'senior-plus'], ['С3', 'senior-plus'],
-      ['С4', 'senior-plus'], ['С5', 'senior-plus'], ['С6', 'senior-plus'],
-      ['М1', 'junior-minus'], ['М2', 'junior-minus'], ['М3', 'junior-minus'],
+      ['С1', 'chief-engineer'], ['С2', 'chief-engineer'], ['С3', 'chief-engineer'],
+      ['С4', 'chief-engineer'], ['С5', 'chief-engineer'], ['С6', 'chief-engineer'],
+      ['М1', 'programmer'], ['М2', 'programmer'], ['М3', 'programmer'],
     ])
     const cap: LevelCapRule = {
       type: 'level-cap',
       id: uid(),
       enabled: true,
-      position: 'senior-plus',
+      position: 'chief-engineer',
       maxPerTeam: 2,
     }
     const result = distribute(participants, makeSettings({ teamCount: 3, rules: [cap] }), { seed: SEED })
 
     for (const team of result.teams) {
-      const seniors = team.memberIds.filter((id) =>
-        participants.find((p) => p.id === id)?.position === 'senior-plus',
+      const chiefs = team.memberIds.filter((id) =>
+        participants.find((p) => p.id === id)?.position === 'chief-engineer',
       )
-      expect(seniors.length).toBeLessThanOrEqual(2)
+      expect(chiefs.length).toBeLessThanOrEqual(2)
     }
     expect(result.report.ruleResults[0]?.ok).toBe(true)
   })
@@ -240,23 +239,23 @@ describe('distribute — невыполнимые правила (best effort)',
   })
 
   it('лимит внутри связанной группы — помечен невыполнимым', () => {
-    // Три senior plus связаны «вместе» + лимит 1 → невыполнимо
+    // Три chief-engineer связаны «вместе» + лимит 1 → невыполнимо
     const participants = makeParticipants([
-      ['С1', 'senior-plus'], ['С2', 'senior-plus'], ['С3', 'senior-plus'],
-      ['М1', 'junior-minus'], ['М2', 'junior-minus'], ['М3', 'junior-minus'],
-      ['М4', 'junior-minus'], ['М5', 'junior-minus'], ['М6', 'junior-minus'],
+      ['С1', 'chief-engineer'], ['С2', 'chief-engineer'], ['С3', 'chief-engineer'],
+      ['М1', 'programmer'], ['М2', 'programmer'], ['М3', 'programmer'],
+      ['М4', 'programmer'], ['М5', 'programmer'], ['М6', 'programmer'],
     ])
     const [s1, s2] = participants
     const settings = makeSettings({
       teamCount: 3,
       rules: [
         { type: 'together', id: uid(), enabled: true, a: s1!.id, b: s2!.id },
-        { type: 'level-cap', id: uid(), enabled: true, position: 'senior-plus', maxPerTeam: 1 },
+        { type: 'level-cap', id: uid(), enabled: true, position: 'chief-engineer', maxPerTeam: 1 },
       ],
     })
     const result = distribute(participants, settings, { seed: SEED })
 
-    const capResult = result.report.ruleResults.find((r) => r.label.includes('Senior plus'))
+    const capResult = result.report.ruleResults.find((r) => r.label.includes('Главный инженер программист'))
     expect(capResult?.ok).toBe(false)
     expect(capResult?.message).toContain('связанной группе')
   })
@@ -284,8 +283,8 @@ describe('distribute — галочка участия', () => {
   })
 
   it('исключённый не влияет на раскладку: как будто его нет в списке', () => {
-    const active = makeParticipants(Array.from({ length: 12 }, (_, i) => [`У${i}`, (i % 6) + 1]))
-    const bystanders = makeParticipants(Array.from({ length: 3 }, (_, i) => [`Запасной ${i}`, 6]))
+    const active = makeParticipants(Array.from({ length: 12 }, (_, i) => [`У${i}`, (i % 5) + 1]))
+    const bystanders = makeParticipants(Array.from({ length: 3 }, (_, i) => [`Запасной ${i}`, 5]))
       .map((p) => ({ ...p, included: false }))
     const settings = makeSettings({ teamCount: 3 })
 
@@ -368,15 +367,15 @@ describe('distribute — галочка участия', () => {
 describe('distribute — отчёт', () => {
   it('баланс считает количество, сумму и средний вес', () => {
     const participants = makeParticipants([
-      ['А', 2], ['Б', 4], ['В', 6], ['Г', 2], ['Д', 4], ['Ф', 6],
+      ['А', 1], ['Б', 3], ['В', 5], ['Г', 1], ['Д', 3], ['Ф', 5],
     ])
     const result = distribute(participants, makeSettings({ teamCount: 2 }), { seed: SEED })
 
     expect(result.report.balance).toHaveLength(2)
     for (const balance of result.report.balance) {
       expect(balance.count).toBe(3)
-      expect(balance.totalWeight).toBe(12)
-      expect(balance.avgWeight).toBeCloseTo(4)
+      expect(balance.totalWeight).toBe(9)
+      expect(balance.avgWeight).toBeCloseTo(3)
     }
     expect(result.report.spread).toBe(0)
   })
@@ -431,7 +430,7 @@ describe('distribute — подпись входа', () => {
 
     expect(result.sourceSignature).toBe(distributionSignature(participants, settings))
 
-    const changed = makeSettings({ teamCount: 2, weights: { ...settings.weights, 'senior-plus': 9 } })
+    const changed = makeSettings({ teamCount: 2, weights: { ...settings.weights, 'chief-engineer': 9 } })
     expect(result.sourceSignature).not.toBe(distributionSignature(participants, changed))
   })
 
@@ -456,7 +455,7 @@ describe('distribute — подпись входа', () => {
     const grown = [...participants, makeParticipants([['Новый', 2]])[0]!]
     expect(result.sourceSignature).not.toBe(distributionSignature(grown, settings))
 
-    const repositioned = participants.map((p, i) => (i === 0 ? { ...p, position: 'senior-plus' as const } : p))
+    const repositioned = participants.map((p, i) => (i === 0 ? { ...p, position: 'chief-engineer' as const } : p))
     expect(result.sourceSignature).not.toBe(distributionSignature(repositioned, settings))
   })
 
@@ -494,5 +493,20 @@ describe('distribute — подпись входа', () => {
       customPositions: [{ ...lead, weight: 11 }],
     })
     expect(result.sourceSignature).not.toBe(distributionSignature(participants, changed))
+  })
+
+  it('скрытый ранг God участвует в распределении с весом 100', () => {
+    const participants: Participant[] = [
+      ...makeParticipants([
+        ['А', 3],
+        ['Б', 3],
+      ]),
+      { id: uid(), fullName: 'Бог', position: 'god', nickname: '', included: true },
+    ]
+    const settings = makeSettings({ teamCount: 2 })
+    const result = distribute(participants, settings, { seed: SEED })
+
+    const total = result.report.balance.reduce((sum, b) => sum + b.totalWeight, 0)
+    expect(total).toBe(3 + 3 + 100)
   })
 })

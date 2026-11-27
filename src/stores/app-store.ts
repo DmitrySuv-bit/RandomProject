@@ -5,11 +5,14 @@ import { uid } from '@/domain/id'
 import { generateNickname } from '@/domain/nicknames'
 import {
   DEFAULT_WEIGHTS,
+  GOD_POSITION_ID,
   isLabelTaken,
+  isPosition,
+  resolvePositions,
   shortFromLabel,
-  weightOfPosition,
   type BuiltinPosition,
   type CustomPosition,
+  type Position,
 } from '@/domain/positions'
 import { generateTeamName } from '@/domain/team-names'
 import { teamDisplayName } from '@/domain/teams'
@@ -30,6 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
   minSize: 3,
   maxSize: 10,
   weights: { ...DEFAULT_WEIGHTS },
+  removedBuiltinPositions: [],
   customPositions: [],
   rules: [],
 }
@@ -68,7 +72,7 @@ interface AppState {
   addParticipants: (items: readonly ParticipantInput[]) => number
   /**
    * Импорт участников из CSV: нераспознанные ранги становятся пользовательскими
-   * с весом Junior minus, участники получают уже созданные ранги
+   * с весом Программиста, участники получают уже созданные ранги
    */
   importParticipantsCsv: (text: string) => CsvImportSummary
   updateParticipant: (
@@ -99,6 +103,10 @@ interface AppState {
   setSizingMode: (mode: SizingMode) => void
   setSizeLimits: (min: number, max: number) => void
   setWeight: (position: BuiltinPosition, weight: number) => void
+  /** Удаляет встроенный ранг из настроек (false — используется участниками или правилами) */
+  removeBuiltinPosition: (position: BuiltinPosition) => boolean
+  /** Восстанавливает встроенные ранги и сбрасывает их веса к значениям по умолчанию (1–5) */
+  resetDefaultPositions: () => void
   /** Добавляет пользовательский ранг, возвращает id (undefined — пустое или занятое название) */
   addCustomPosition: (label: string, weight: number) => string | undefined
   /** Меняет вес пользовательского ранга */
@@ -131,9 +139,26 @@ interface AppState {
 /** Участник из сохранения времён до появления галочки участия — у него нет поля included */
 type LegacyParticipant = Omit<Participant, 'included'> & { included?: boolean }
 
+const LEGACY_POSITION_MAP: Record<string, BuiltinPosition> = {
+  'junior-minus': 'programmer',
+  'junior-plus': 'engineer',
+  'middle-minus': 'senior-engineer',
+  'middle-plus': 'lead-engineer',
+  'senior-minus': 'chief-engineer',
+  'senior-plus': 'chief-engineer',
+}
+
+function migratePosition(position: Position): Position {
+  return LEGACY_POSITION_MAP[position] ?? position
+}
+
 /** Восстанавливает участников старого сохранения: без флага все участвовали в распределении */
 function withIncludedFlag(participant: LegacyParticipant): Participant {
-  return { ...participant, included: participant.included ?? true }
+  return {
+    ...participant,
+    position: migratePosition(participant.position),
+    included: participant.included ?? true,
+  }
 }
 
 /**
@@ -150,6 +175,15 @@ function withTextField<K extends 'fullName' | 'nickname'>(
   const next = value.trim()
   if (!current || !next || current[field] === next) return null
   return participants.map((p) => (p.id === id ? { ...p, [field]: next } : p))
+}
+
+/** Используется ли ранг участниками или правилами */
+function isPositionUsed(state: Pick<AppState, 'participants' | 'settings'>, id: Position): boolean {
+  const usedByParticipants = state.participants.some((p) => p.position === id)
+  const usedByRules = state.settings.rules.some(
+    (rule) => rule.type === 'level-cap' && rule.position === id,
+  )
+  return usedByParticipants || usedByRules
 }
 
 /** Ссылается ли правило на участника */
@@ -250,19 +284,26 @@ export const useAppStore = create<AppState>()(
 
       importParticipantsCsv: (text) => {
         const state = get()
-        let parsed = parseParticipantsCsv(text, state.settings.customPositions)
+        const parseOptions = (settings: Settings) => ({
+          removedBuiltinPositions: settings.removedBuiltinPositions,
+          fallbackPosition: resolvePositions(settings)[0]?.id ?? GOD_POSITION_ID,
+        })
+        let parsed = parseParticipantsCsv(text, state.settings.customPositions, parseOptions(state.settings))
         const createdRanks: string[] = []
         if (parsed.unrecognizedRanks.length > 0) {
           // Нераспознанные ранги — пользовательские: вес из файла,
-          // а без колонки «Вес» — вес дефолтного ранга (Junior minus)
-          const fallbackWeight = weightOfPosition(FALLBACK_POSITION, state.settings)
+          // а без колонки «Вес» — вес дефолтного ранга (Программист)
+          const fallbackWeight = isPosition(FALLBACK_POSITION)
+            ? state.settings.weights[FALLBACK_POSITION]
+            : DEFAULT_WEIGHTS['programmer']
           for (const rank of parsed.unrecognizedRanks) {
             if (get().addCustomPosition(rank.label, rank.weight ?? fallbackWeight)) {
               createdRanks.push(rank.label)
             }
           }
           // Разбираем файл заново — участники получают созданные ранги, а не дефолт
-          parsed = parseParticipantsCsv(text, get().settings.customPositions)
+          const nextSettings = get().settings
+          parsed = parseParticipantsCsv(text, nextSettings.customPositions, parseOptions(nextSettings))
         }
         const added = get().addParticipants(parsed.rows)
         return { added, createdRanks, skipped: parsed.skippedLines }
@@ -430,6 +471,30 @@ export const useAppStore = create<AppState>()(
         }))
       },
 
+      removeBuiltinPosition: (position) => {
+        const state = get()
+        if (!isPosition(position)) return false
+        const removed = state.settings.removedBuiltinPositions ?? []
+        if (removed.includes(position) || isPositionUsed(state, position)) return false
+        set((current) => ({
+          settings: {
+            ...current.settings,
+            removedBuiltinPositions: [...(current.settings.removedBuiltinPositions ?? []), position],
+          },
+        }))
+        return true
+      },
+
+      resetDefaultPositions: () => {
+        set((state) => ({
+          settings: {
+            ...state.settings,
+            weights: { ...DEFAULT_WEIGHTS },
+            removedBuiltinPositions: [],
+          },
+        }))
+      },
+
       addCustomPosition: (label, weight) => {
         const name = label.trim()
         if (!name || isLabelTaken(name, get().settings)) return undefined
@@ -458,11 +523,7 @@ export const useAppStore = create<AppState>()(
 
       removeCustomPosition: (id) => {
         const state = get()
-        const usedByParticipants = state.participants.some((p) => p.position === id)
-        const usedByRules = state.settings.rules.some(
-          (rule) => rule.type === 'level-cap' && rule.position === id,
-        )
-        if (usedByParticipants || usedByRules) return false
+        if (isPositionUsed(state, id)) return false
         set((current) => ({
           settings: {
             ...current.settings,
@@ -575,6 +636,17 @@ export const useAppStore = create<AppState>()(
        *  сливаем их с дефолтами, а не заменяем целиком */
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<AppState>
+        const savedWeights = (saved.settings?.weights ?? {}) as Partial<Record<BuiltinPosition, number>>
+        const weights = { ...current.settings.weights }
+        for (const key of Object.keys(weights) as BuiltinPosition[]) {
+          if (typeof savedWeights[key] === 'number') weights[key] = savedWeights[key]!
+        }
+        const savedRemoved = (saved.settings?.removedBuiltinPositions ?? [])
+          .map((id) => migratePosition(id))
+          .filter((id): id is BuiltinPosition => isPosition(id))
+        const savedRules = (saved.settings?.rules ?? current.settings.rules).map((rule) =>
+          rule.type === 'level-cap' ? { ...rule, position: migratePosition(rule.position) } : rule,
+        )
         return {
           ...current,
           ...saved,
@@ -585,7 +657,10 @@ export const useAppStore = create<AppState>()(
           settings: {
             ...current.settings,
             ...saved.settings,
+            weights,
+            rules: savedRules,
             teamNames: saved.settings?.teamNames ?? current.settings.teamNames,
+            removedBuiltinPositions: Array.from(new Set(savedRemoved)),
           },
         }
       },

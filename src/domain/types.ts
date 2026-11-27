@@ -71,6 +71,8 @@ export interface Settings {
   maxSize: number
   /** Настраиваемые веса встроенных рангов */
   weights: Record<BuiltinPosition, number>
+  /** Удалённые пользователем встроенные ранги (по умолчанию список пуст) */
+  removedBuiltinPositions: BuiltinPosition[]
   /** Пользовательские ранги со своими весами */
   customPositions: CustomPosition[]
   /** Правила совместного/раздельного размещения */

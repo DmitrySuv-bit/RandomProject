@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { Plus, RotateCcw, Trash2 } from 'lucide-react'
 import {
-  DEFAULT_WEIGHTS,
   POSITIONS,
+  activeBuiltinPositions,
   isLabelTaken,
   type CustomPosition,
 } from '@/domain/positions'
 import { useAppStore } from '@/stores/app-store'
 import { Button } from '@/components/ui/Button'
 import { ConfirmIconButton } from '@/components/ui/ConfirmButton'
-import { positionBadgeClass } from '@/components/ui/position-badge'
+import { PositionBadge } from '@/components/ui/PositionBadge'
 import { NumberField } from './NumberField'
 
 const DEFAULT_CUSTOM_WEIGHT = 3
@@ -17,9 +17,11 @@ const DEFAULT_CUSTOM_WEIGHT = 3
 /** Карточка «Веса рангов»: встроенные + пользовательские ранги */
 export function WeightsCard() {
   const settings = useAppStore((s) => s.settings)
-  const { weights, customPositions, rules } = settings
+  const { weights, removedBuiltinPositions, customPositions, rules } = settings
   const participants = useAppStore((s) => s.participants)
   const setWeight = useAppStore((s) => s.setWeight)
+  const removeBuiltinPosition = useAppStore((s) => s.removeBuiltinPosition)
+  const resetDefaultPositions = useAppStore((s) => s.resetDefaultPositions)
   const addCustomPosition = useAppStore((s) => s.addCustomPosition)
   const setCustomPositionWeight = useAppStore((s) => s.setCustomPositionWeight)
   const removeCustomPosition = useAppStore((s) => s.removeCustomPosition)
@@ -37,13 +39,10 @@ export function WeightsCard() {
     setLabel('')
   }
 
-  const resetToDefaults = () => {
-    for (const position of POSITIONS) {
-      setWeight(position.id, DEFAULT_WEIGHTS[position.id])
-    }
-  }
-
-  const isDefault = POSITIONS.every((p) => weights[p.id] === p.defaultWeight)
+  const activeBuiltins = activeBuiltinPositions(settings)
+  const isDefault =
+    (removedBuiltinPositions ?? []).length === 0 &&
+    POSITIONS.every((p) => weights[p.id] === p.defaultWeight)
 
   /** Кто использует ранг — для блокировки удаления */
   const usageOf = (id: string): { count: number; used: boolean } => {
@@ -56,39 +55,54 @@ export function WeightsCard() {
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="text-base font-semibold">Веса рангов</h3>
-        <Button variant="ghost" onClick={resetToDefaults} disabled={isDefault} className="ml-auto">
+        <Button variant="ghost" onClick={resetDefaultPositions} disabled={isDefault} className="ml-auto">
           <RotateCcw className="size-3.5" aria-hidden="true" />
-          По умолчанию (1–6)
+          По умолчанию (1–5)
         </Button>
       </div>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         По весам считается баланс команд: чем ближе суммы весов, тем ровнее команды.
       </p>
 
-      <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        {POSITIONS.map((position) => (
-          <div
-            key={position.id}
-            className="flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-2 dark:border-slate-800"
-          >
-            <span
-              title={position.label}
-              className={`w-9 rounded-full py-0.5 text-center text-xs font-bold ${positionBadgeClass(position.id)}`}
-            >
-              {position.short}
-            </span>
-            <span className="min-w-0 flex-1 truncate text-sm">{position.label}</span>
-            <NumberField
-              value={weights[position.id]}
-              onCommit={(next) => setWeight(position.id, next)}
-              min={0}
-              max={99}
-              ariaLabel={`Вес ранга ${position.label}`}
-              className="w-20"
-            />
-          </div>
-        ))}
-      </div>
+      {activeBuiltins.length > 0 ? (
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          {activeBuiltins.map((position) => {
+            const usage = usageOf(position.id)
+            return (
+              <div
+                key={position.id}
+                className="flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-2 dark:border-slate-800"
+              >
+                <PositionBadge position={position.id} short={position.short} title={position.label} size="md" />
+                <span className="min-w-0 flex-1 truncate text-sm">{position.label}</span>
+                <NumberField
+                  value={weights[position.id]}
+                  onCommit={(next) => setWeight(position.id, next)}
+                  min={0}
+                  max={99}
+                  ariaLabel={`Вес ранга ${position.label}`}
+                  className="w-20"
+                />
+                <ConfirmIconButton
+                  onConfirm={() => removeBuiltinPosition(position.id)}
+                  disabled={usage.used}
+                  title={
+                    usage.used
+                      ? `Нельзя удалить: используется (${usage.count}) — сначала снимите ранг с участников и правил`
+                      : 'Удалить ранг'
+                  }
+                  ariaLabel={`Удалить ранг ${position.label}`}
+                  icon={<Trash2 className="size-4" aria-hidden="true" />}
+                />
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <p className="mt-4 rounded-xl border border-dashed border-slate-200 px-3 py-3 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
+          Дефолтные ранги удалены — при необходимости их можно вернуть кнопкой «По умолчанию (1–5)».
+        </p>
+      )}
 
       <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
         <h4 className="text-sm font-semibold text-slate-600 dark:text-slate-300">
@@ -107,6 +121,7 @@ export function WeightsCard() {
                 <CustomPositionRow
                   key={position.id}
                   position={position}
+                  customPositions={customPositions}
                   usage={usage}
                   onWeight={(next) => setCustomPositionWeight(position.id, next)}
                   onRemove={() => removeCustomPosition(position.id)}
@@ -149,20 +164,22 @@ export function WeightsCard() {
 
 interface CustomPositionRowProps {
   position: CustomPosition
+  customPositions: readonly CustomPosition[]
   usage: { count: number; used: boolean }
   onWeight: (weight: number) => void
   onRemove: () => void
 }
 
-function CustomPositionRow({ position, usage, onWeight, onRemove }: CustomPositionRowProps) {
+function CustomPositionRow({ position, customPositions, usage, onWeight, onRemove }: CustomPositionRowProps) {
   return (
     <div className="flex items-center gap-3 rounded-xl border border-indigo-100 bg-indigo-50/40 px-3 py-2 dark:border-indigo-500/20 dark:bg-indigo-500/5">
-      <span
+      <PositionBadge
+        position={position.id}
+        short={position.short}
         title={position.label}
-        className="w-9 shrink-0 rounded-full bg-indigo-100 py-0.5 text-center text-xs font-bold text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300"
-      >
-        {position.short}
-      </span>
+        customPositions={customPositions}
+        size="md"
+      />
       <span className="min-w-0 flex-1 truncate text-sm font-medium">{position.label}</span>
       <NumberField
         value={position.weight}

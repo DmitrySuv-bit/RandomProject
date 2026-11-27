@@ -2,12 +2,11 @@ import type { Settings } from './types'
 
 /** Встроенные ранги (порядок — по возрастанию веса) */
 export const POSITION_IDS = [
-  'junior-minus',
-  'junior-plus',
-  'middle-minus',
-  'middle-plus',
-  'senior-minus',
-  'senior-plus',
+  'programmer',
+  'engineer',
+  'senior-engineer',
+  'lead-engineer',
+  'chief-engineer',
 ] as const
 
 export type BuiltinPosition = (typeof POSITION_IDS)[number]
@@ -38,12 +37,11 @@ export interface PositionInfo {
 }
 
 export const POSITIONS: readonly PositionInfo[] = [
-  { id: 'junior-minus', label: 'Junior minus', short: 'J−', defaultWeight: 1 },
-  { id: 'junior-plus', label: 'Junior plus', short: 'J+', defaultWeight: 2 },
-  { id: 'middle-minus', label: 'Middle minus', short: 'M−', defaultWeight: 3 },
-  { id: 'middle-plus', label: 'Middle plus', short: 'M+', defaultWeight: 4 },
-  { id: 'senior-minus', label: 'Senior minus', short: 'S−', defaultWeight: 5 },
-  { id: 'senior-plus', label: 'Senior plus', short: 'S+', defaultWeight: 6 },
+  { id: 'programmer', label: 'Программист', short: 'ПР', defaultWeight: 1 },
+  { id: 'engineer', label: 'Инженер программист', short: 'ИП', defaultWeight: 2 },
+  { id: 'senior-engineer', label: 'Старший инженер программист', short: 'СИП', defaultWeight: 3 },
+  { id: 'lead-engineer', label: 'Ведущий инженер программист', short: 'ВИП', defaultWeight: 4 },
+  { id: 'chief-engineer', label: 'Главный инженер программист', short: 'ГИП', defaultWeight: 5 },
 ]
 
 export const POSITION_BY_ID: Readonly<Record<BuiltinPosition, PositionInfo>> = Object.fromEntries(
@@ -67,9 +65,30 @@ export interface ResolvedPosition {
   builtin: boolean
 }
 
-/** Все ранги: встроенные (вес из настроек) + пользовательские */
+export const GOD_POSITION_ID = 'god' as const
+
+/** Скрытый ранг по умолчанию, доступный при выборе участника, если все остальные ранги удалены */
+export const GOD_POSITION: ResolvedPosition = {
+  id: GOD_POSITION_ID,
+  label: 'God',
+  short: 'GOD',
+  weight: 100,
+  builtin: false,
+}
+
+export function isGodPosition(value: unknown): value is typeof GOD_POSITION_ID {
+  return value === GOD_POSITION_ID
+}
+
+/** Активные (неудалённые) встроенные ранги */
+export function activeBuiltinPositions(settings: Settings): readonly PositionInfo[] {
+  const removed = new Set(settings.removedBuiltinPositions ?? [])
+  return POSITIONS.filter((p) => !removed.has(p.id))
+}
+
+/** Все настроенные ранги: активные встроенные (вес из настроек) + пользовательские (без скрытого God) */
 export function resolvePositions(settings: Settings): ResolvedPosition[] {
-  const builtins: ResolvedPosition[] = POSITIONS.map((p) => ({
+  const builtins: ResolvedPosition[] = activeBuiltinPositions(settings).map((p) => ({
     id: p.id,
     label: p.label,
     short: p.short,
@@ -86,14 +105,33 @@ export function resolvePositions(settings: Settings): ResolvedPosition[] {
   return [...builtins, ...customs]
 }
 
+/**
+ * Ранги для выбора участнику: настроенные ранги, а если все удалены — скрытый ранг God (вес 100).
+ * Если у существующего участника уже выбран God, он сохраняется в списке даже при добавлении других рангов.
+ */
+export function resolveParticipantPositions(
+  settings: Settings,
+  currentPosition?: Position,
+): ResolvedPosition[] {
+  const configured = resolvePositions(settings)
+  if (configured.length === 0) return [GOD_POSITION]
+  if (currentPosition === GOD_POSITION_ID) return [...configured, GOD_POSITION]
+  return configured
+}
+
 /** Информация о ранге по id; undefined для неизвестного id (например, удалённого) */
 export function resolvePosition(id: Position, settings: Settings): ResolvedPosition | undefined {
+  if (id === GOD_POSITION_ID) return GOD_POSITION
   return resolvePositions(settings).find((p) => p.id === id)
 }
 
-/** Актуальный вес ранга (0 для неизвестного id — на случай внешних данных) */
+/** Актуальный вес ранга (0 для неизвестного или удалённого id) */
 export function weightOfPosition(id: Position, settings: Settings): number {
-  if (isPosition(id)) return settings.weights[id]
+  if (id === GOD_POSITION_ID) return GOD_POSITION.weight
+  if (isPosition(id)) {
+    const removed = settings.removedBuiltinPositions ?? []
+    return removed.includes(id) ? 0 : settings.weights[id]
+  }
   return settings.customPositions.find((p) => p.id === id)?.weight ?? 0
 }
 

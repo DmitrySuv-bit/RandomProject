@@ -6,7 +6,7 @@ function make(...flags: boolean[]): Participant[] {
   return flags.map((included, i) => ({
     id: `p${i + 1}`,
     fullName: `Участник ${i + 1}`,
-    position: 'middle-plus',
+    position: 'senior-engineer',
     nickname: '',
     included,
   }))

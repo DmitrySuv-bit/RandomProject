@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { UserPlus } from 'lucide-react'
-import { POSITIONS, type Position } from '@/domain/positions'
+import { POSITIONS, resolveParticipantPositions, type Position } from '@/domain/positions'
 import { useAppStore } from '@/stores/app-store'
 import { Button } from '@/components/ui/Button'
 import { PositionSelect } from './PositionSelect'
@@ -8,14 +8,22 @@ import { PositionSelect } from './PositionSelect'
 /** Форма добавления участника: ФИО + ранг */
 export function AddParticipantForm() {
   const addParticipant = useAppStore((s) => s.addParticipant)
+  const settings = useAppStore((s) => s.settings)
   const [fullName, setFullName] = useState('')
-  const [position, setPosition] = useState<Position>(POSITIONS[2]!.id) // Middle minus по умолчанию
+  const [position, setPosition] = useState<Position>(POSITIONS[2]!.id) // Старший инженер программист по умолчанию
+
+  const availablePositions = resolveParticipantPositions(settings)
+  const fallbackPosition =
+    availablePositions.find((p) => p.id === POSITIONS[2]!.id)?.id ?? availablePositions[0]!.id
+  const selectedPosition = availablePositions.some((p) => p.id === position)
+    ? position
+    : fallbackPosition
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
     const name = fullName.trim()
     if (!name) return
-    addParticipant({ fullName: name, position })
+    addParticipant({ fullName: name, position: selectedPosition })
     setFullName('')
   }
 
@@ -31,7 +39,7 @@ export function AddParticipantForm() {
         aria-label="ФИО участника"
         className="min-w-0 flex-1 basis-64 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
       />
-      <PositionSelect value={position} onChange={setPosition} />
+      <PositionSelect value={selectedPosition} onChange={setPosition} />
       <Button variant="primary" type="submit" disabled={!fullName.trim()}>
         <UserPlus className="size-4" aria-hidden="true" />
         Добавить

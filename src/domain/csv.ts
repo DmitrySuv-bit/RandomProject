@@ -1,8 +1,13 @@
-import { isPosition, type CustomPosition, type Position } from './positions'
+import { isPosition, type BuiltinPosition, type CustomPosition, type Position } from './positions'
 import type { ParticipantInput } from './types'
 
 /** Ранг по умолчанию, если в CSV он не указан или не распознан */
-export const FALLBACK_POSITION: Position = 'junior-minus'
+export const FALLBACK_POSITION: Position = 'programmer'
+
+export interface CsvParseOptions {
+  removedBuiltinPositions?: readonly BuiltinPosition[]
+  fallbackPosition?: Position
+}
 
 /** Нормализация для сравнения названий: без регистра, ё→е, без краёв */
 function normalizeLabel(raw: string): string {
@@ -21,32 +26,34 @@ function matchCustomPosition(raw: string, customPositions: readonly CustomPositi
 
 /**
  * Толерантное распознавание ранга:
- * «Junior plus», «junior+», «джун минус», «мидл+», «senior −» и т.п.
+ * «Программист», «Инженер программист», «Старший инженер программист»,
+ * «Ведущий инженер программист», «Главный инженер программист»
+ * (допускаются дефис, опечатка «програмист», буква ё).
  * Сначала точное совпадение с пользовательским рангом, затем встроенные.
  * Возвращает null, если определить не удалось.
  */
 export function parsePositionValue(
   raw: string,
   customPositions: readonly CustomPosition[] = [],
+  removedBuiltinPositions: readonly BuiltinPosition[] = [],
 ): Position | null {
   const custom = matchCustomPosition(raw, customPositions)
   if (custom) return custom
 
-  const s = raw.toLowerCase().replace(/ё/g, 'е').trim()
+  const s = raw.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim()
   if (!s) return null
 
-  let level: 'junior' | 'middle' | 'senior'
-  if (/(junior|jun|джун)/.test(s)) level = 'junior'
-  else if (/(middle|mid|миддл|мидл|мид)/.test(s)) level = 'middle'
-  else if (/(senior|sen|сеньор|сенор)/.test(s)) level = 'senior'
-  else return null
+  let candidate: BuiltinPosition | null = null
+  if (/^главн[а-я]*\s+инженер[\s-]+програм+ист$/.test(s)) candidate = 'chief-engineer'
+  else if (/^ведущ[а-я]*\s+инженер[\s-]+програм+ист$/.test(s)) candidate = 'lead-engineer'
+  else if (/^старш[а-я]*\s+инженер[\s-]+програм+ист$/.test(s)) candidate = 'senior-engineer'
+  else if (/^инженер[\s-]+програм+ист$/.test(s)) candidate = 'engineer'
+  else if (/^програм+ист$/.test(s)) candidate = 'programmer'
 
-  const hasPlus = /(plus|плюс|\+)/.test(s)
-  const hasMinus = /(minus|минус|[-−–])/.test(s)
-  if (hasPlus === hasMinus) return null // модификатор не определён или противоречив
-
-  const candidate = `${level}-${hasPlus ? 'plus' : 'minus'}` as const
-  return isPosition(candidate) ? candidate : null
+  if (!candidate || !isPosition(candidate) || removedBuiltinPositions.includes(candidate)) {
+    return null
+  }
+  return candidate
 }
 
 /** Нераспознанный ранг из файла — кандидат в пользовательские */
@@ -58,7 +65,7 @@ export interface UnrecognizedRank {
 
 export interface CsvImportResult {
   rows: ParticipantInput[]
-  /** Нераспознанные ранги (уникальные, в порядке появления); строкам поставлен Junior minus */
+  /** Нераспознанные ранги (уникальные, в порядке появления); строкам поставлен Программист */
   unrecognizedRanks: UnrecognizedRank[]
   /** Непустые строки без ФИО */
   skippedLines: number
@@ -164,7 +171,10 @@ function parseWeightValue(raw: string): number | null {
 export function parseParticipantsCsv(
   text: string,
   customPositions: readonly CustomPosition[] = [],
+  options: CsvParseOptions = {},
 ): CsvImportResult {
+  const removedBuiltins = options.removedBuiltinPositions ?? []
+  const fallbackPosition = options.fallbackPosition ?? FALLBACK_POSITION
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/)
   const result: CsvImportResult = { rows: [], unrecognizedRanks: [], skippedLines: 0 }
 
@@ -189,7 +199,9 @@ export function parseParticipantsCsv(
     }
 
     const positionRaw = cells[cols.position] ?? ''
-    const recognized = positionRaw ? parsePositionValue(positionRaw, customPositions) : null
+    const recognized = positionRaw
+      ? parsePositionValue(positionRaw, customPositions, removedBuiltins)
+      : null
     if (positionRaw && !recognized) {
       const isNew = !result.unrecognizedRanks.some(
         (rank) => normalizeLabel(rank.label) === normalizeLabel(positionRaw),
@@ -199,7 +211,7 @@ export function parseParticipantsCsv(
         result.unrecognizedRanks.push({ label: positionRaw, weight: parseWeightValue(weightRaw) })
       }
     }
-    const position = recognized ?? FALLBACK_POSITION
+    const position = recognized ?? fallbackPosition
 
     const nickname = (cols.nickname !== null ? cells[cols.nickname] ?? '' : '').trim()
     result.rows.push(nickname ? { fullName, position, nickname } : { fullName, position })

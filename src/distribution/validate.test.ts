@@ -3,7 +3,7 @@ import { validateDistributionInput } from './validate'
 import type { Participant, Settings } from '@/domain/types'
 import { DEFAULT_SETTINGS } from '@/stores/app-store'
 
-function makeParticipants(count: number, position: Participant['position'] = 'middle-plus'): Participant[] {
+function makeParticipants(count: number, position: Participant['position'] = 'senior-engineer'): Participant[] {
   return Array.from({ length: count }, (_, i) => ({
     id: `p${i + 1}`,
     fullName: `Участник ${i + 1}`,

@@ -5,7 +5,7 @@ import { landsAfter, verticalCenter } from '@/domain/drop-position'
 import { resolvePosition } from '@/domain/positions'
 import type { Participant } from '@/domain/types'
 import { useAppStore } from '@/stores/app-store'
-import { positionBadgeClass } from '@/components/ui/position-badge'
+import { PositionBadge } from '@/components/ui/PositionBadge'
 
 interface ParticipantChipProps {
   participant: Participant
@@ -80,14 +80,12 @@ export function ParticipantChip({
         className="size-3.5 shrink-0 text-slate-300 transition-colors group-hover:text-slate-400 dark:text-slate-600 dark:group-hover:text-slate-400"
       />
       <span className={`flex min-w-0 flex-1 items-center gap-2.5 ${excluded ? 'opacity-50' : ''}`}>
-        <span
+        <PositionBadge
+          position={participant.position}
+          short={info?.short ?? '?'}
           title={info?.label ?? String(participant.position)}
-          className={`w-8 shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold ${positionBadgeClass(
-            participant.position,
-          )}`}
-        >
-          {info?.short ?? '?'}
-        </span>
+          customPositions={settings.customPositions}
+        />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium" title={participant.fullName}>
             {participant.fullName}

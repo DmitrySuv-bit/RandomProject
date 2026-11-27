@@ -3,18 +3,16 @@ import { FALLBACK_POSITION, parseParticipantsCsv, parsePositionValue } from './c
 
 describe('parsePositionValue', () => {
   it.each([
-    ['Junior minus', 'junior-minus'],
-    ['Junior plus', 'junior-plus'],
-    ['middle minus', 'middle-minus'],
-    ['Middle Plus', 'middle-plus'],
-    ['senior minus', 'senior-minus'],
-    ['Senior plus', 'senior-plus'],
-    ['junior+', 'junior-plus'],
-    ['senior−', 'senior-minus'],
-    ['джун минус', 'junior-minus'],
-    ['Мидл плюс', 'middle-plus'],
-    ['сеньор+', 'senior-plus'],
-    ['  Junior   PLUS  ', 'junior-plus'],
+    ['Программист', 'programmer'],
+    ['програмист', 'programmer'],
+    ['Инженер программист', 'engineer'],
+    ['инженер-программист', 'engineer'],
+    ['инженер програмист', 'engineer'],
+    ['Старший инженер программист', 'senior-engineer'],
+    ['старший инженер-програмист', 'senior-engineer'],
+    ['Ведущий инженер программист', 'lead-engineer'],
+    ['Главный инженер программист', 'chief-engineer'],
+    ['  главный   инженер-программист  ', 'chief-engineer'],
   ])('распознаёт «%s» как %s', (raw, expected) => {
     expect(parsePositionValue(raw)).toBe(expected)
   })
@@ -22,8 +20,7 @@ describe('parsePositionValue', () => {
   it.each([
     ['', 'пустая строка'],
     ['шофёр', 'не уровень'],
-    ['junior', 'нет модификатора'],
-    ['junior плюс-минус', 'противоречивые модификаторы'],
+    ['главный', 'неполное название'],
     ['директор', 'другой ранг'],
   ])('не распознаёт «%s» (%s)', (raw) => {
     expect(parsePositionValue(raw)).toBeNull()
@@ -38,7 +35,7 @@ describe('parsePositionValue', () => {
     expect(parsePositionValue('  тимлид  ', custom)).toBe('c1')
     expect(parsePositionValue('qa', custom)).toBe('c2')
     // встроенные по-прежнему работают
-    expect(parsePositionValue('Junior plus', custom)).toBe('junior-plus')
+    expect(parsePositionValue('Инженер программист', custom)).toBe('engineer')
     // неизвестная — null
     expect(parsePositionValue('DevOps', custom)).toBeNull()
   })
@@ -46,35 +43,37 @@ describe('parsePositionValue', () => {
 
 describe('parseParticipantsCsv', () => {
   it('парсит строки «ФИО;Ранг»', () => {
-    const result = parseParticipantsCsv('Иванов Иван;middle plus\nПетров Пётр;senior minus')
+    const result = parseParticipantsCsv(
+      'Иванов Иван;ведущий инженер программист\nПетров Пётр;главный инженер программист',
+    )
     expect(result.rows).toEqual([
-      { fullName: 'Иванов Иван', position: 'middle-plus' },
-      { fullName: 'Петров Пётр', position: 'senior-minus' },
+      { fullName: 'Иванов Иван', position: 'lead-engineer' },
+      { fullName: 'Петров Пётр', position: 'chief-engineer' },
     ])
     expect(result.unrecognizedRanks).toEqual([])
   })
 
   it('поддерживает запятую как разделитель', () => {
-    const result = parseParticipantsCsv('Иванов Иван,middle plus')
-    expect(result.rows[0]).toEqual({ fullName: 'Иванов Иван', position: 'middle-plus' })
+    const result = parseParticipantsCsv('Иванов Иван,ведущий инженер программист')
+    expect(result.rows[0]).toEqual({ fullName: 'Иванов Иван', position: 'lead-engineer' })
   })
 
   it('пропускает строку заголовка («Ранг» и старый «Должность»)', () => {
-    const modern = parseParticipantsCsv('ФИО;Ранг\nИванов Иван;junior minus')
+    const modern = parseParticipantsCsv('ФИО;Ранг\nИванов Иван;программист')
     expect(modern.rows).toHaveLength(1)
     expect(modern.rows[0]!.fullName).toBe('Иванов Иван')
 
-    const legacy = parseParticipantsCsv('ФИО;Должность\nИванов Иван;junior minus')
+    const legacy = parseParticipantsCsv('ФИО;Должность\nИванов Иван;программист')
     expect(legacy.rows).toHaveLength(1)
   })
 
   it('запятая в ФИО не мешает при разделителе «;»', () => {
-    const result = parseParticipantsCsv('Иванов, Иван;middle plus')
+    const result = parseParticipantsCsv('Иванов, Иван;старший инженер программист')
     expect(result.rows[0]!.fullName).toBe('Иванов, Иван')
   })
 
   it('обрабатывает CRLF и пустые строки', () => {
-    const result = parseParticipantsCsv('\r\nИванов Иван;junior minus\r\n\r\nПетр;junior plus\r\n')
+    const result = parseParticipantsCsv('\r\nИванов Иван;программист\r\n\r\nПетр;инженер программист\r\n')
     expect(result.rows).toHaveLength(2)
   })
 
@@ -85,7 +84,7 @@ describe('parseParticipantsCsv', () => {
   })
 
   it('нераспознанный ранг собирается в unrecognizedRanks (вес неизвестен без колонки)', () => {
-    const result = parseParticipantsCsv('Иванов Иван;шофёр\nПетров Пётр;senior plus')
+    const result = parseParticipantsCsv('Иванов Иван;шофёр\nПетров Пётр;главный инженер программист')
     expect(result.rows[0]).toEqual({ fullName: 'Иванов Иван', position: FALLBACK_POSITION })
     expect(result.unrecognizedRanks).toEqual([{ label: 'шофёр', weight: null }])
     expect(result.rows).toHaveLength(2)
@@ -100,11 +99,11 @@ describe('parseParticipantsCsv', () => {
   it('читает формат собственного экспорта «Команда;ФИО;Ранг;Прозвище;Вес»', () => {
     const result = parseParticipantsCsv(
       'Команда;ФИО;Ранг;Прозвище;Вес\r\n' +
-        'Команда 1;Иванов Иван;Middle plus;Дикая утка;4\r\n' +
+        'Команда 1;Иванов Иван;Ведущий инженер программист;Дикая утка;4\r\n' +
         'Команда 2;Петров Пётр;Шофёр;Задумчивый медведь;7',
     )
     expect(result.rows).toEqual([
-      { fullName: 'Иванов Иван', position: 'middle-plus', nickname: 'Дикая утка' },
+      { fullName: 'Иванов Иван', position: 'lead-engineer', nickname: 'Дикая утка' },
       { fullName: 'Петров Пётр', position: FALLBACK_POSITION, nickname: 'Задумчивый медведь' },
     ])
     expect(result.unrecognizedRanks).toEqual([{ label: 'Шофёр', weight: 7 }])
@@ -123,17 +122,17 @@ describe('parseParticipantsCsv', () => {
   })
 
   it('срезает BOM в начале файла (экспорт добавляет его для Excel)', () => {
-    const result = parseParticipantsCsv('\uFEFFФИО;Ранг\nИванов Иван;junior plus')
-    expect(result.rows).toEqual([{ fullName: 'Иванов Иван', position: 'junior-plus' }])
+    const result = parseParticipantsCsv('\uFEFFФИО;Ранг\nИванов Иван;инженер программист')
+    expect(result.rows).toEqual([{ fullName: 'Иванов Иван', position: 'engineer' }])
   })
 
   it('кавычки по RFC: разделитель и кавычки внутри ячейки', () => {
-    const result = parseParticipantsCsv('ФИО;Ранг\n"Иванов; ""странный""";middle plus')
-    expect(result.rows[0]).toEqual({ fullName: 'Иванов; "странный"', position: 'middle-plus' })
+    const result = parseParticipantsCsv('ФИО;Ранг\n"Иванов; ""странный""";старший инженер программист')
+    expect(result.rows[0]).toEqual({ fullName: 'Иванов; "странный"', position: 'senior-engineer' })
   })
 
   it('строка без ФИО считается пропущенной', () => {
-    const result = parseParticipantsCsv(';junior plus')
+    const result = parseParticipantsCsv(';инженер программист')
     expect(result.rows).toHaveLength(0)
     expect(result.skippedLines).toBe(1)
   })

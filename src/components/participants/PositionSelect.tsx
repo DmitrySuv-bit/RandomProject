@@ -1,4 +1,4 @@
-import { resolvePositions, type Position } from '@/domain/positions'
+import { resolveParticipantPositions, type Position } from '@/domain/positions'
 import { useAppStore } from '@/stores/app-store'
 
 interface PositionSelectProps {
@@ -7,9 +7,10 @@ interface PositionSelectProps {
   id?: string
 }
 
-/** Селект ранга с весами: встроенные + пользовательские */
+/** Селект ранга с весами: активные встроенные + пользовательские (или God, если все ранги удалены) */
 export function PositionSelect({ value, onChange, id }: PositionSelectProps) {
   const settings = useAppStore((s) => s.settings)
+  const positions = resolveParticipantPositions(settings, value)
 
   return (
     <select
@@ -18,7 +19,7 @@ export function PositionSelect({ value, onChange, id }: PositionSelectProps) {
       onChange={(event) => onChange(event.target.value as Position)}
       className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
     >
-      {resolvePositions(settings).map((position) => (
+      {positions.map((position) => (
         <option key={position.id} value={position.id}>
           {position.label} · {position.weight}
         </option>

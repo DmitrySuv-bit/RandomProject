@@ -1,4 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  GOD_POSITION_ID,
+  POSITION_IDS,
+  resolveParticipantPositions,
+  resolvePositions,
+} from '@/domain/positions'
 import { describeRule } from '@/domain/rules'
 import { DEFAULT_SETTINGS, useAppStore } from './app-store'
 
@@ -16,12 +22,12 @@ describe('участники', () => {
   it('addParticipant добавляет участника и обрезает пробелы', () => {
     const id = useAppStore.getState().addParticipant({
       fullName: '  Иванов Иван  ',
-      position: 'middle-plus',
+      position: 'lead-engineer',
     })
     expect(id).toBeTruthy()
     const participant = useAppStore.getState().participants[0]!
     expect(participant.fullName).toBe('Иванов Иван')
-    expect(participant.position).toBe('middle-plus')
+    expect(participant.position).toBe('lead-engineer')
     // прозвище сгенерировано автоматически: «Прилагательное животное»
     expect(participant.nickname).toMatch(/^[А-ЯЁ][а-яё]+ [а-яё]+$/)
     expect(participant.id).toBe(id)
@@ -30,7 +36,7 @@ describe('участники', () => {
   it('addParticipant сохраняет переданное прозвище', () => {
     const id = useAppStore
       .getState()
-      .addParticipant({ fullName: 'Иванов Иван', position: 'junior-minus', nickname: ' Дикая утка ' })
+      .addParticipant({ fullName: 'Иванов Иван', position: 'programmer', nickname: ' Дикая утка ' })
     const participant = useAppStore.getState().participants[0]!
     expect(participant.id).toBe(id)
     expect(participant.nickname).toBe('Дикая утка')
@@ -39,7 +45,7 @@ describe('участники', () => {
   it('addParticipants выдаёт уникальные автопрозвища', () => {
     const items = Array.from({ length: 20 }, (_, i) => ({
       fullName: `Участник ${i + 1}`,
-      position: 'middle-plus' as const,
+      position: 'lead-engineer' as const,
     }))
     useAppStore.getState().addParticipants(items)
     const nicknames = useAppStore.getState().participants.map((p) => p.nickname)
@@ -48,16 +54,16 @@ describe('участники', () => {
 
   it('addParticipant игнорирует пустое имя', () => {
     expect(
-      useAppStore.getState().addParticipant({ fullName: '   ', position: 'junior-minus' }),
+      useAppStore.getState().addParticipant({ fullName: '   ', position: 'programmer' }),
     ).toBeUndefined()
     expect(useAppStore.getState().participants).toHaveLength(0)
   })
 
   it('addParticipants пропускает пустые имена', () => {
     const added = useAppStore.getState().addParticipants([
-      { fullName: 'А', position: 'junior-minus' },
-      { fullName: '  ', position: 'junior-plus' },
-      { fullName: 'Б', position: 'senior-plus' },
+      { fullName: 'А', position: 'programmer' },
+      { fullName: '  ', position: 'engineer' },
+      { fullName: 'Б', position: 'chief-engineer' },
     ])
     expect(added).toBe(2)
     expect(useAppStore.getState().participants).toHaveLength(2)
@@ -65,10 +71,10 @@ describe('участники', () => {
 
   it('removeParticipant удаляет связанные правила и вычищает участника из результата', () => {
     const { addParticipant, addRule, setResult, removeParticipant } = useAppStore.getState()
-    const a = addParticipant({ fullName: 'А', position: 'junior-minus' })!
-    const b = addParticipant({ fullName: 'Б', position: 'junior-minus' })!
+    const a = addParticipant({ fullName: 'А', position: 'programmer' })!
+    const b = addParticipant({ fullName: 'Б', position: 'programmer' })!
     addRule({ type: 'together', a, b })
-    addRule({ type: 'level-cap', position: 'junior-minus', maxPerTeam: 2 })
+    addRule({ type: 'level-cap', position: 'programmer', maxPerTeam: 2 })
     setResult({
       teams: [{ id: 't1', name: 'Команда 1', memberIds: [a, b] }],
       report: { ruleResults: [], balance: [], spread: 0 },
@@ -86,16 +92,16 @@ describe('участники', () => {
   })
 
   it('updateParticipant меняет поля', () => {
-    const id = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
-    useAppStore.getState().updateParticipant(id, { nickname: 'Дикая утка', position: 'senior-plus' })
+    const id = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
+    useAppStore.getState().updateParticipant(id, { nickname: 'Дикая утка', position: 'chief-engineer' })
     const participant = useAppStore.getState().participants[0]!
     expect(participant.nickname).toBe('Дикая утка')
-    expect(participant.position).toBe('senior-plus')
+    expect(participant.position).toBe('chief-engineer')
   })
 
   it('regenerateNickname даёт новое прозвище без конфликтов с другими', () => {
     const ids = [1, 2, 3].map((i) =>
-      useAppStore.getState().addParticipant({ fullName: `Участник ${i}`, position: 'junior-minus' })!,
+      useAppStore.getState().addParticipant({ fullName: `Участник ${i}`, position: 'programmer' })!,
     )
     const others = useAppStore
       .getState()
@@ -113,7 +119,7 @@ describe('участники', () => {
     useAppStore
       .getState()
       .addParticipants(
-        Array.from({ length: 25 }, (_, i) => ({ fullName: `Участник ${i}`, position: 'middle-minus' })),
+        Array.from({ length: 25 }, (_, i) => ({ fullName: `Участник ${i}`, position: 'senior-engineer' })),
       )
     useAppStore.getState().regenerateAllNicknames()
 
@@ -131,23 +137,23 @@ describe('галочка участия', () => {
 
   it('новый участник участвует в распределении по умолчанию, если не задано иное', () => {
     const { addParticipant } = useAppStore.getState()
-    const a = addParticipant({ fullName: 'А', position: 'junior-minus' })!
-    const b = addParticipant({ fullName: 'Б', position: 'junior-minus', included: false })!
+    const a = addParticipant({ fullName: 'А', position: 'programmer' })!
+    const b = addParticipant({ fullName: 'Б', position: 'programmer', included: false })!
     expect(includedOf(a)).toBe(true)
     expect(includedOf(b)).toBe(false)
   })
 
   it('массовое добавление и импорт CSV тоже учитывают флаг (по умолчанию — участвует)', () => {
     useAppStore.getState().addParticipants([
-      { fullName: 'А', position: 'junior-minus' },
-      { fullName: 'Б', position: 'junior-minus', included: false },
+      { fullName: 'А', position: 'programmer' },
+      { fullName: 'Б', position: 'programmer', included: false },
     ])
-    useAppStore.getState().importParticipantsCsv('В;junior minus\nГ;senior plus')
+    useAppStore.getState().importParticipantsCsv('В;программист\nГ;главный инженер программист')
     expect(useAppStore.getState().participants.map((p) => p.included)).toEqual([true, false, true, true])
   })
 
   it('setParticipantIncluded снимает и возвращает галочку', () => {
-    const id = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
+    const id = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
 
     useAppStore.getState().setParticipantIncluded(id, false)
     expect(includedOf(id)).toBe(false)
@@ -157,7 +163,7 @@ describe('галочка участия', () => {
   })
 
   it('setParticipantIncluded игнорирует неизвестного участника и повторное значение', () => {
-    const id = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
+    const id = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
 
     const before = useAppStore.getState()
     useAppStore.getState().setParticipantIncluded(id, true)
@@ -166,8 +172,8 @@ describe('галочка участия', () => {
   })
 
   it('setAllParticipantsIncluded переключает всех сразу', () => {
-    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
-    const b = useAppStore.getState().addParticipant({ fullName: 'Б', position: 'junior-minus' })!
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
+    const b = useAppStore.getState().addParticipant({ fullName: 'Б', position: 'programmer' })!
     useAppStore.getState().setParticipantIncluded(a, false)
 
     useAppStore.getState().setAllParticipantsIncluded(false)
@@ -178,7 +184,7 @@ describe('галочка участия', () => {
   })
 
   it('снятая галочка не трогает готовый результат — он устаревает, но остаётся на месте', () => {
-    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
     useAppStore.getState().setResult({
       teams: [
         { id: 't1', name: 'Команда 1', memberIds: [a] },
@@ -194,7 +200,7 @@ describe('галочка участия', () => {
   })
 
   it('галочка переживает сохранение в localStorage', () => {
-    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
     useAppStore.getState().setParticipantIncluded(a, false)
     const raw = JSON.parse(localStorage.getItem('random-team-data')!)
     expect(raw.state.participants[0]).toMatchObject({ id: a, included: false })
@@ -207,8 +213,8 @@ describe('галочка участия', () => {
       JSON.stringify({
         state: {
           participants: [
-            { id: 'p1', fullName: 'Иванов', position: 'junior-minus', nickname: 'Дикая утка' },
-            { id: 'p2', fullName: 'Петров', position: 'junior-minus', nickname: 'Пёс', included: false },
+            { id: 'p1', fullName: 'Иванов', position: 'programmer', nickname: 'Дикая утка' },
+            { id: 'p2', fullName: 'Петров', position: 'programmer', nickname: 'Пёс', included: false },
           ],
           settings: structuredClone(DEFAULT_SETTINGS),
           result: null,
@@ -228,7 +234,7 @@ describe('редактирование ФИО и прозвища', () => {
   const person = (id: string) => useAppStore.getState().participants.find((p) => p.id === id)
 
   it('renameParticipant меняет ФИО и обрезает пробелы', () => {
-    const id = useAppStore.getState().addParticipant({ fullName: 'Иванов', position: 'junior-minus' })!
+    const id = useAppStore.getState().addParticipant({ fullName: 'Иванов', position: 'programmer' })!
 
     useAppStore.getState().renameParticipant(id, '  Иванов Иван Иванович  ')
 
@@ -236,7 +242,7 @@ describe('редактирование ФИО и прозвища', () => {
   })
 
   it('setParticipantNickname меняет прозвище и обрезает пробелы', () => {
-    const id = useAppStore.getState().addParticipant({ fullName: 'Иванов', position: 'junior-minus' })!
+    const id = useAppStore.getState().addParticipant({ fullName: 'Иванов', position: 'programmer' })!
 
     useAppStore.getState().setParticipantNickname(id, ' Дикая утка ')
 
@@ -246,7 +252,7 @@ describe('редактирование ФИО и прозвища', () => {
   it('пустое значение не сохраняется — участник не остаётся без ФИО или прозвища', () => {
     const id = useAppStore
       .getState()
-      .addParticipant({ fullName: 'Иванов', position: 'junior-minus', nickname: 'Пёс' })!
+      .addParticipant({ fullName: 'Иванов', position: 'programmer', nickname: 'Пёс' })!
 
     useAppStore.getState().renameParticipant(id, '   ')
     useAppStore.getState().setParticipantNickname(id, '')
@@ -257,7 +263,7 @@ describe('редактирование ФИО и прозвища', () => {
   it('прежнее значение и неизвестный id оставляют состояние нетронутым', () => {
     const id = useAppStore
       .getState()
-      .addParticipant({ fullName: 'Иванов', position: 'junior-minus', nickname: 'Пёс' })!
+      .addParticipant({ fullName: 'Иванов', position: 'programmer', nickname: 'Пёс' })!
     const before = useAppStore.getState()
 
     useAppStore.getState().renameParticipant(id, 'Иванов')
@@ -269,8 +275,8 @@ describe('редактирование ФИО и прозвища', () => {
   })
 
   it('переименование сохраняет правила: ссылки идут по id, в описании — новое имя', () => {
-    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
-    const b = useAppStore.getState().addParticipant({ fullName: 'Б', position: 'junior-minus' })!
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
+    const b = useAppStore.getState().addParticipant({ fullName: 'Б', position: 'programmer' })!
     const ruleId = useAppStore.getState().addRule({ type: 'together', a, b })!
 
     useAppStore.getState().renameParticipant(a, 'Антон')
@@ -281,7 +287,7 @@ describe('редактирование ФИО и прозвища', () => {
   })
 
   it('правки переживают сохранение в localStorage', () => {
-    const id = useAppStore.getState().addParticipant({ fullName: 'Иванов', position: 'junior-minus' })!
+    const id = useAppStore.getState().addParticipant({ fullName: 'Иванов', position: 'programmer' })!
     useAppStore.getState().renameParticipant(id, 'Иванов Иван')
     useAppStore.getState().setParticipantNickname(id, 'Дикая утка')
 
@@ -311,7 +317,7 @@ describe('настройки', () => {
   })
 
   it('setTeamName переименовывает команду в готовом результате на лету', () => {
-    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
     useAppStore.getState().setResult({
       teams: [
         { id: 't1', name: 'Команда 1', memberIds: [a] },
@@ -344,8 +350,8 @@ describe('настройки', () => {
   })
 
   it('setWeight обновляет вес ранга', () => {
-    useAppStore.getState().setWeight('senior-plus', 7)
-    expect(useAppStore.getState().settings.weights['senior-plus']).toBe(7)
+    useAppStore.getState().setWeight('chief-engineer', 7)
+    expect(useAppStore.getState().settings.weights['chief-engineer']).toBe(7)
   })
 })
 
@@ -361,7 +367,7 @@ describe('пользовательские ранги', () => {
   })
 
   it('addCustomPosition отклоняет дубль названия (встроенного или своего)', () => {
-    expect(useAppStore.getState().addCustomPosition('  junior plus ', 5)).toBeUndefined()
+    expect(useAppStore.getState().addCustomPosition('  инженер программист ', 5)).toBeUndefined()
     useAppStore.getState().addCustomPosition('Тимлид', 7)
     expect(useAppStore.getState().addCustomPosition('тимлид', 9)).toBeUndefined()
     expect(useAppStore.getState().settings.customPositions).toHaveLength(1)
@@ -386,17 +392,73 @@ describe('пользовательские ранги', () => {
 
     // ранг свободен после смены — удаление проходит
     const person = useAppStore.getState().participants[0]!
-    useAppStore.getState().updateParticipant(person.id, { position: 'senior-plus' })
+    useAppStore.getState().updateParticipant(person.id, { position: 'chief-engineer' })
     expect(useAppStore.getState().removeCustomPosition(id)).toBe(true)
     expect(useAppStore.getState().settings.customPositions).toHaveLength(0)
   })
 })
 
+describe('удаление и восстановление дефолтных рангов', () => {
+  it('removeBuiltinPosition удаляет свободный дефолтный ранг, но блокирует используемый', () => {
+    const personId = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
+    useAppStore.getState().addRule({ type: 'level-cap', position: 'chief-engineer', maxPerTeam: 1 })
+
+    expect(useAppStore.getState().removeBuiltinPosition('programmer')).toBe(false)
+    expect(useAppStore.getState().removeBuiltinPosition('chief-engineer')).toBe(false)
+    expect(useAppStore.getState().removeBuiltinPosition('senior-engineer')).toBe(true)
+    expect(useAppStore.getState().settings.removedBuiltinPositions).toEqual(['senior-engineer'])
+
+    // После смены ранга у участника его прежний дефолтный ранг можно удалить
+    useAppStore.getState().updateParticipant(personId, { position: 'engineer' })
+    expect(useAppStore.getState().removeBuiltinPosition('programmer')).toBe(true)
+  })
+
+  it('resetDefaultPositions восстанавливает удалённые дефолтные ранги и их веса', () => {
+    useAppStore.getState().setWeight('engineer', 9)
+    useAppStore.getState().removeBuiltinPosition('programmer')
+    useAppStore.getState().removeBuiltinPosition('chief-engineer')
+    useAppStore.getState().addCustomPosition('Тимлид', 7)
+
+    useAppStore.getState().resetDefaultPositions()
+
+    const { settings } = useAppStore.getState()
+    expect(settings.removedBuiltinPositions).toEqual([])
+    expect(settings.weights['engineer']).toBe(2)
+    // Пользовательский ранг при сбросе дефолтов сохраняется
+    expect(settings.customPositions).toHaveLength(1)
+  })
+
+  it('при удалении всех рангов участнику доступен скрытый God с весом 100', () => {
+    for (const id of POSITION_IDS) {
+      expect(useAppStore.getState().removeBuiltinPosition(id)).toBe(true)
+    }
+
+    const { settings } = useAppStore.getState()
+    expect(resolvePositions(settings)).toEqual([])
+    expect(resolveParticipantPositions(settings)).toEqual([
+      { id: GOD_POSITION_ID, label: 'God', short: 'GOD', weight: 100, builtin: false },
+    ])
+
+    const id = useAppStore.getState().addParticipant({ fullName: 'Бог', position: GOD_POSITION_ID })
+    expect(id).toBeTruthy()
+    expect(useAppStore.getState().participants[0]!.position).toBe(GOD_POSITION_ID)
+  })
+
+  it('импорт CSV при удалённых рангах ставит God участнику без ранга', () => {
+    for (const id of POSITION_IDS) {
+      useAppStore.getState().removeBuiltinPosition(id)
+    }
+
+    useAppStore.getState().importParticipantsCsv('Иванов')
+    expect(useAppStore.getState().participants[0]!.position).toBe(GOD_POSITION_ID)
+  })
+})
+
 describe('импорт CSV с рангами', () => {
-  it('нераспознанный ранг становится пользовательским с весом Junior minus', () => {
+  it('нераспознанный ранг становится пользовательским с весом Программист', () => {
     const summary = useAppStore
       .getState()
-      .importParticipantsCsv('Иванов;Шофёр\nПетров;senior plus\n;middle minus')
+      .importParticipantsCsv('Иванов;Шофёр\nПетров;главный инженер программист\n;старший инженер программист')
     expect(summary).toEqual({ added: 2, createdRanks: ['Шофёр'], skipped: 1 })
 
     const state = useAppStore.getState()
@@ -405,11 +467,11 @@ describe('импорт CSV с рангами', () => {
     expect(custom[0]).toMatchObject({
       label: 'Шофёр',
       short: 'ШОФ',
-      weight: DEFAULT_SETTINGS.weights['junior-minus'],
+      weight: DEFAULT_SETTINGS.weights['programmer'],
     })
     // участник получил созданный ранг, а не дефолт
     expect(state.participants[0]).toMatchObject({ fullName: 'Иванов', position: custom[0]!.id })
-    expect(state.participants[1]).toMatchObject({ fullName: 'Петров', position: 'senior-plus' })
+    expect(state.participants[1]).toMatchObject({ fullName: 'Петров', position: 'chief-engineer' })
   })
 
   it('вес нового ранга берётся из колонки «Вес» файла', () => {
@@ -457,22 +519,22 @@ describe('импорт CSV с рангами', () => {
 
 describe('правила', () => {
   it('addRule не даёт правило на самого себя', () => {
-    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
     expect(useAppStore.getState().addRule({ type: 'together', a, b: a })).toBeUndefined()
     expect(useAppStore.getState().settings.rules).toHaveLength(0)
   })
 
   it('addRule не дублирует парные правила (пары симметричны)', () => {
-    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
-    const b = useAppStore.getState().addParticipant({ fullName: 'Б', position: 'junior-minus' })!
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
+    const b = useAppStore.getState().addParticipant({ fullName: 'Б', position: 'programmer' })!
     useAppStore.getState().addRule({ type: 'separate', a, b })
     expect(useAppStore.getState().addRule({ type: 'separate', a: b, b: a })).toBeUndefined()
     expect(useAppStore.getState().settings.rules).toHaveLength(1)
   })
 
   it('toggleRule переключает enabled', () => {
-    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
-    const b = useAppStore.getState().addParticipant({ fullName: 'Б', position: 'junior-minus' })!
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
+    const b = useAppStore.getState().addParticipant({ fullName: 'Б', position: 'programmer' })!
     const ruleId = useAppStore.getState().addRule({ type: 'together', a, b })!
 
     useAppStore.getState().toggleRule(ruleId)
@@ -485,7 +547,7 @@ describe('правила', () => {
 
 describe('результат', () => {
   it('moveParticipant переносит участника в другую команду', () => {
-    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
     useAppStore.getState().setResult({
       teams: [
         { id: 't1', name: 'Команда 1', memberIds: [a] },
@@ -502,7 +564,7 @@ describe('результат', () => {
   })
 
   it('moveParticipant безопасен без результата', () => {
-    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'junior-minus' })!
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
     expect(() => useAppStore.getState().moveParticipant(a, 't1')).not.toThrow()
   })
 
@@ -639,7 +701,7 @@ describe('результат', () => {
 
 describe('автосохранение', () => {
   it('persist пишет участников в localStorage под ключом random-team-data', () => {
-    useAppStore.getState().addParticipant({ fullName: 'Иванов Иван', position: 'middle-minus' })
+    useAppStore.getState().addParticipant({ fullName: 'Иванов Иван', position: 'senior-engineer' })
     const raw = localStorage.getItem('random-team-data')
     expect(raw).toBeTruthy()
     expect(JSON.parse(raw!).state.participants).toHaveLength(1)
@@ -670,7 +732,7 @@ describe('автосохранение', () => {
 describe('resetAll', () => {
   it('сбрасывает всё к дефолтам', () => {
     const state = useAppStore.getState()
-    state.addParticipant({ fullName: 'А', position: 'junior-minus' })
+    state.addParticipant({ fullName: 'А', position: 'programmer' })
     state.setTeamCount(5)
     state.setResult({
       teams: [{ id: 't1', name: 'Команда 1', memberIds: [] }],

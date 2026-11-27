@@ -6,7 +6,7 @@ import { useAppStore } from '@/stores/app-store'
 import { EditableText } from '@/components/ui/EditableText'
 import { ConfirmIconButton } from '@/components/ui/ConfirmButton'
 import { IconButton } from '@/components/ui/IconButton'
-import { positionBadgeClass } from '@/components/ui/position-badge'
+import { PositionBadge } from '@/components/ui/PositionBadge'
 import { PositionSelect } from './PositionSelect'
 
 const CHECKBOX_CLASS = 'size-4 cursor-pointer accent-indigo-600'
@@ -164,14 +164,12 @@ export function ParticipantsTable() {
                 </td>
                 <td className={`px-3 py-2.5 transition-opacity duration-200 sm:px-4 ${contentClass}`}>
                   <div className="flex items-center gap-2">
-                    <span
+                    <PositionBadge
+                      position={participant.position}
+                      short={info?.short ?? '?'}
                       title={`${info?.label ?? participant.position}: вес ${weightOfPosition(participant.position, settings)}`}
-                      className={`w-8 shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold ${positionBadgeClass(
-                        participant.position,
-                      )}`}
-                    >
-                      {info?.short ?? '?'}
-                    </span>
+                      customPositions={settings.customPositions}
+                    />
                     <PositionSelect
                       value={participant.position}
                       onChange={(position) => updateParticipant(participant.id, { position })}
