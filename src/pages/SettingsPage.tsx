@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/Button'
 import { ConfirmDangerButton } from '@/components/ui/ConfirmButton'
 import { RuleBuilder } from '@/components/settings/RuleBuilder'
 import { RulesList } from '@/components/settings/RulesList'
-import { TeamNamesCard } from '@/components/settings/TeamNamesCard'
 import { TeamSettingsCard } from '@/components/settings/TeamSettingsCard'
 import { WeightsCard } from '@/components/settings/WeightsCard'
 
@@ -23,10 +22,7 @@ export function SettingsPage() {
         </Button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-        <TeamSettingsCard />
-        <TeamNamesCard />
-      </div>
+      <TeamSettingsCard />
 
       <WeightsCard />
 
