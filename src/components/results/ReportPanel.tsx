@@ -124,21 +124,40 @@ export function ReportPanel({ report, teams, onRenameTeam }: ReportPanelProps) {
                   className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-sm transition-colors duration-200 ${
                     ruleResult.ok
                       ? 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/10'
-                      : 'border-rose-200 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/10'
+                      : ruleResult.soft
+                        ? 'border-amber-200 bg-amber-50/60 dark:border-amber-500/30 dark:bg-amber-500/10'
+                        : 'border-rose-200 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/10'
                   }`}
                 >
                   <span
                     aria-hidden="true"
                     className={`mt-0.5 shrink-0 ${
-                      ruleResult.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                      ruleResult.ok
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : ruleResult.soft
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-rose-600 dark:text-rose-400'
                     }`}
                   >
                     {ruleResult.ok ? <Check className="size-4" /> : <X className="size-4" />}
                   </span>
                   <span className="min-w-0">
-                    <span className="block">{ruleResult.label}</span>
+                    <span className="block">
+                      {ruleResult.label}
+                      {ruleResult.soft && (
+                        <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 align-middle text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                          желательно
+                        </span>
+                      )}
+                    </span>
                     {!ruleResult.ok && (
-                      <span className="block text-xs text-rose-600/80 dark:text-rose-300/80">
+                      <span
+                        className={`block text-xs ${
+                          ruleResult.soft
+                            ? 'text-amber-600/80 dark:text-amber-300/80'
+                            : 'text-rose-600/80 dark:text-rose-300/80'
+                        }`}
+                      >
                         {ruleResult.message}
                       </span>
                     )}

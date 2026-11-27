@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, AlertTriangle, Dices, Download, Search, X } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Dices, Download, RefreshCw, Search, X } from 'lucide-react'
 import {
   DndContext,
   PointerSensor,
@@ -12,7 +12,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core'
 import { computeReport } from '@/distribution/report'
-import { distribute } from '@/distribution/distribute'
+import { distribute, impossibleRuleReasons } from '@/distribution/distribute'
 import { validateDistributionInput, type DistributionIssue } from '@/distribution/validate'
 import { distributionSignature } from '@/domain/distribution-signature'
 import { dropPosition, verticalCenter } from '@/domain/drop-position'
@@ -54,6 +54,7 @@ export function ResultsPage() {
   const setResult = useAppStore((s) => s.setResult)
   const moveParticipant = useAppStore((s) => s.moveParticipant)
   const renameTeam = useAppStore((s) => s.renameTeam)
+  const generateTeamNames = useAppStore((s) => s.generateTeamNames)
   const setActiveTab = useUiStore((s) => s.setActiveTab)
 
   const issues = useMemo(
@@ -70,10 +71,13 @@ export function ResultsPage() {
   // Когда в жеребьёвке никого нет, проблему решают галочки на вкладке «Участники», а не настройки
   const includedCount = useMemo(() => includedParticipants(participants).length, [participants])
 
+  // Причины заведомо невыполнимых правил (конфликты, не поместившиеся желательные группы) — те же, что при распределении
+  const impossibleRules = useMemo(() => impossibleRuleReasons(participants, settings), [participants, settings])
+
   // Отчёт всегда пересчитывается от текущих команд — ручные переносы обновляют его мгновенно
   const report = useMemo(
-    () => (result ? computeReport(result.teams, participants, settings) : null),
-    [result, participants, settings],
+    () => (result ? computeReport(result.teams, participants, settings, impossibleRules) : null),
+    [result, participants, settings, impossibleRules],
   )
 
   const byId = useMemo(() => new Map(participants.map((p) => [p.id, p] as const)), [participants])
@@ -90,6 +94,7 @@ export function ResultsPage() {
   const matchIds = useMemo(() => new Set(matches.map((m) => m.id)), [matches])
 
   const [distributeSpinKey, setDistributeSpinKey] = useState(0)
+  const [namesSpinKey, setNamesSpinKey] = useState(0)
 
   const handleDistribute = () => {
     if (issues.length > 0) return
@@ -97,6 +102,11 @@ export function ResultsPage() {
     setDistributeSpinKey((k) => k + 1)
     const next = distribute(participants, settings)
     setResult(next)
+  }
+
+  const handleGenerateNames = () => {
+    setNamesSpinKey((k) => k + 1)
+    generateTeamNames()
   }
 
   const handleExport = () => {
@@ -266,9 +276,24 @@ export function ResultsPage() {
           <ReportPanel report={report} teams={result.teams} onRenameTeam={renameTeam} />
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Команды · {result.teams.length}
-            </h3>
+            <div className="flex flex-wrap items-center gap-3">
+              <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Команды · {result.teams.length}
+              </h3>
+              <Button
+                variant="ghost"
+                onClick={handleGenerateNames}
+                disabled={!result}
+                title="Перегенерировать все названия команд (включая кастомные)"
+              >
+                <RefreshCw
+                  key={namesSpinKey}
+                  aria-hidden="true"
+                  className={`size-3.5 ${namesSpinKey > 0 ? 'animate-icon-spin' : ''}`}
+                />
+                Изменить названия команд
+              </Button>
+            </div>
             <div className="relative">
               <Search
                 aria-hidden="true"

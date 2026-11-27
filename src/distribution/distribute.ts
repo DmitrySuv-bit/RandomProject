@@ -48,7 +48,13 @@ export function distribute(
   const targets: OptimizationTargets = {
     togetherPairs: clustering.togetherPairs,
     separatePairs: clustering.separatePairs,
+    groupTogethers: clustering.groupTogethers,
+    groupSeparates: clustering.groupSeparates,
     levelCaps: clustering.levelCaps,
+    levelMins: clustering.levelMins,
+    pins: clustering.pins,
+    mentors: clustering.mentors,
+    softRuleIds: clustering.softRuleIds,
     minSize: min,
     maxSize: max,
     weightOf: new Map(
@@ -81,4 +87,17 @@ export function distribute(
 
   const report = computeReport(teams, participants, settings, clustering.impossibleRules)
   return { teams, report, createdAt: Date.now(), sourceSignature: distributionSignature(participants, settings) }
+}
+
+/**
+ * Причины заведомо невыполнимых правил для текущего входа — для живого отчёта
+ * на странице результата, где отчёт пересчитывается без запуска распределения.
+ */
+export function impossibleRuleReasons(
+  participants: readonly Participant[],
+  settings: Settings,
+): ReadonlyMap<string, string> {
+  const pool = includedParticipants(participants)
+  if (pool.length === 0) return new Map()
+  return buildClusters(pool, settings, teamSizeBounds(pool.length, settings).max).impossibleRules
 }

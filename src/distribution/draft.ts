@@ -1,11 +1,13 @@
 import type { Unit } from './clusters'
 import type { OptimizationTargets, Solution } from './solution'
-import { createSolution, countPositionInTeam } from './solution'
+import { createSolution, countPositionsInTeam } from './solution'
+import type { Position } from '@/domain/positions'
 import type { Rng } from './rng'
 
 /**
  * Случайный snake-draft: юниты по убыванию веса (с шумом для рандомизации)
  * раскладываются «змейкой» с учётом лимитов размера и рангов.
+ * Закреплённые участники сразу ставятся в свою команду.
  */
 export function draftSolution(
   units: readonly Unit[],
@@ -15,7 +17,26 @@ export function draftSolution(
 ): Solution {
   const sol = createSolution(teamCount)
 
-  const noisy = units.map((unit) => ({ unit, priority: unit.weight + rng() * unit.weight }))
+  /* Закреплённые участники: их юниты уходят в команду закрепления целиком */
+  const pinnedTeamOf = new Map<string, number>()
+  for (const pin of targets.pins) pinnedTeamOf.set(pin.participantId, pin.teamIndex)
+  const pinnedUnitIds = new Set<string>()
+  for (const unit of units) {
+    const pin = unit.memberIds.find((id) => pinnedTeamOf.has(id))
+    if (pin === undefined) continue
+    const target = pinnedTeamOf.get(pin)!
+    for (const id of unit.memberIds) {
+      sol.teams[target]!.push(id)
+      sol.teamOfMember.set(id, target)
+    }
+    sol.teamSizes[target]! += unit.size
+    sol.teamWeights[target]! += unit.weight
+    pinnedUnitIds.add(unit.memberIds[0]!)
+  }
+
+  const noisy = units
+    .filter((unit) => !pinnedUnitIds.has(unit.memberIds[0]!))
+    .map((unit) => ({ unit, priority: unit.weight + rng() * unit.weight }))
   noisy.sort((x, y) => y.priority - x.priority)
 
   // snake-порядок команд: 0..k-1, k-1..0, ...
@@ -57,9 +78,12 @@ export function draftSolution(
       }
     }
 
+    // Юнит мог попасть в команду, где уже есть его участник (закрепление) — не дублируем
+    const alreadyPlaced = unit.memberIds.every((id) => sol.teamOfMember.has(id))
+    if (alreadyPlaced) continue
+
     for (const id of unit.memberIds) {
-      const from = sol.teamOfMember.get(id)
-      if (from !== undefined) continue
+      if (sol.teamOfMember.has(id)) continue
       sol.teams[target]!.push(id)
       sol.teamOfMember.set(id, target)
     }
@@ -73,9 +97,10 @@ export function draftSolution(
 function fits(sol: Solution, teamIndex: number, unit: Unit, targets: OptimizationTargets): boolean {
   if (sol.teamSizes[teamIndex]! + unit.size > targets.maxSize) return false
   for (const cap of targets.levelCaps) {
-    const incoming = unit.positionCounts.get(cap.position) ?? 0
+    const positions = new Set<Position>(cap.positions)
+    const incoming = unit.memberIds.filter((id) => positions.has(targets.positionOf.get(id) as Position)).length
     if (incoming === 0) continue
-    const current = countPositionInTeam(sol, teamIndex, cap.position, targets.positionOf)
+    const current = countPositionsInTeam(sol.teams[teamIndex]!, positions, targets.positionOf)
     if (current + incoming > cap.maxPerTeam) return false
   }
   return true

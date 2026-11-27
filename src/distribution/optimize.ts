@@ -7,11 +7,14 @@ const MAX_PASSES = 50
 
 /**
  * Hill climbing: односоставные переносы и обмены, пока штраф уменьшается.
+ * Закреплённые правилами участники не перемещаются.
  * Возвращает итоговый штраф.
  */
 export function optimizeSolution(sol: Solution, targets: OptimizationTargets, rng: Rng): number {
   let best = scoreSolution(sol, targets)
-  const members = sol.teams.flat()
+  // Закреплённых участников оптимизация не трогает
+  const pinned = new Set(targets.pins.map((pin) => pin.participantId))
+  const members = sol.teams.flat().filter((id) => !pinned.has(id))
   const teamCount = sol.teams.length
 
   for (let pass = 0; pass < MAX_PASSES; pass++) {
@@ -34,7 +37,7 @@ export function optimizeSolution(sol: Solution, targets: OptimizationTargets, rn
       }
     }
 
-    /* Обмены участников разных команд */
+    /* Обмены участников разных команд (закреплённых не двигаем) */
     for (let i = 0; i < members.length; i++) {
       for (let j = i + 1; j < members.length; j++) {
         const a = members[i]!

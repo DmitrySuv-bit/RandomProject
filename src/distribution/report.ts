@@ -1,5 +1,5 @@
-import { describeRule } from '@/domain/rules'
-import { resolvePosition, weightOfPosition } from '@/domain/positions'
+import { describeRule, isSoftRule, positionsOfRule } from '@/domain/rules'
+import { resolvePosition, weightOfPosition, type Position } from '@/domain/positions'
 import type { Participant, Report, RuleResult, Settings, TeamBalance } from '@/domain/types'
 
 interface TeamLike {
@@ -56,8 +56,9 @@ export function computeReport(
       rule,
       (id) => byId.get(id),
       (position) => resolvePosition(position, settings)?.label ?? String(position),
+      (teamIndex) => teams[teamIndex]?.name ?? `Команда ${teamIndex + 1}`,
     )
-    const base = { ruleId: rule.id, label }
+    const base = { ruleId: rule.id, label, soft: isSoftRule(rule) || undefined }
 
     const impossibleReason = impossibleRules.get(rule.id)
     if (impossibleReason !== undefined) {
@@ -105,22 +106,110 @@ export function computeReport(
         }
         break
       }
-      case 'level-cap': {
+      case 'group-together': {
+        const excluded = excludedNames(rule.memberIds)
+        if (excluded.length > 0) {
+          const verb = excluded.length === 1 ? 'участвует' : 'участвуют'
+          ruleResults.push({
+            ...base,
+            ok: false,
+            message: `${excluded.join(' и ')} не ${verb} в распределении`,
+          })
+          break
+        }
+        const teamIds = new Set(rule.memberIds.map((id) => teamOfMember.get(id)))
+        if (teamIds.size !== 1 || teamIds.has(undefined)) {
+          const names = rule.memberIds
+            .map((id) => `«${byId.get(id)?.fullName ?? '?'}» → ${teamNameOf.get(teamOfMember.get(id) ?? '') ?? '?'}`)
+            .join('; ')
+          ruleResults.push({ ...base, ok: false, message: `в разных командах: ${names}` })
+        } else {
+          ruleResults.push({ ...base, ok: true, message: 'выполнено' })
+        }
+        break
+      }
+      case 'group-separate': {
+        const byTeam = new Map<string, string[]>()
+        for (const id of rule.memberIds) {
+          const teamId = teamOfMember.get(id) ?? ''
+          const list = byTeam.get(teamId) ?? []
+          list.push(byId.get(id)?.fullName ?? 'удалённый участник')
+          byTeam.set(teamId, list)
+        }
+        const clashes = [...byTeam]
+          .filter(([, members]) => members.length > 1)
+          .map(([teamId, members]) => `${teamNameOf.get(teamId) ?? '?'}: ${members.join(', ')}`)
+        if (clashes.length > 0) {
+          ruleResults.push({ ...base, ok: false, message: `в одной команде — ${clashes.join('; ')}` })
+        } else {
+          ruleResults.push({ ...base, ok: true, message: 'выполнено' })
+        }
+        break
+      }
+      case 'level-cap':
+      case 'level-min': {
+        const isCap = rule.type === 'level-cap'
+        const limit = isCap ? rule.maxPerTeam : rule.minPerTeam
+        const positions = new Set(positionsOfRule(rule))
         const violators: string[] = []
         for (const team of teams) {
           let count = 0
           for (const id of team.memberIds) {
-            if (byId.get(id)?.position === rule.position) count++
+            if (positions.has(byId.get(id)?.position as Position)) count++
           }
-          if (count > rule.maxPerTeam) {
-            violators.push(`${team.name}: ${count} (лимит ${rule.maxPerTeam})`)
+          if (isCap ? count > limit : count < limit) {
+            violators.push(`${team.name}: ${count} (${isCap ? 'лимит' : 'минимум'} ${limit})`)
           }
         }
         if (violators.length > 0) {
           ruleResults.push({
             ...base,
             ok: false,
-            message: `превышение — ${violators.join('; ')}`,
+            message: `${isCap ? 'превышение' : 'не хватает'} — ${violators.join('; ')}`,
+          })
+        } else {
+          ruleResults.push({ ...base, ok: true, message: 'выполнено' })
+        }
+        break
+      }
+      case 'pin': {
+        if (!byId.get(rule.participantId)) {
+          ruleResults.push({ ...base, ok: false, message: 'участник удалён' })
+          break
+        }
+        if (!byId.get(rule.participantId)!.included) {
+          ruleResults.push({ ...base, ok: false, message: '«' + byId.get(rule.participantId)!.fullName + '» не участвует в распределении' })
+          break
+        }
+        const actualTeam = teamOfMember.get(rule.participantId)
+        const expectedTeam = teams[rule.teamIndex]
+        if (actualTeam && expectedTeam && actualTeam !== expectedTeam.id) {
+          ruleResults.push({
+            ...base,
+            ok: false,
+            message: `участник в «${teamNameOf.get(actualTeam) ?? '?'}», а закреплён за «${expectedTeam.name}»`,
+          })
+        } else if (!actualTeam) {
+          ruleResults.push({ ...base, ok: false, message: 'участник не состоит в команде' })
+        } else {
+          ruleResults.push({ ...base, ok: true, message: 'выполнено' })
+        }
+        break
+      }
+      case 'mentor': {
+        const mentorPositions = new Set([rule.mentorPosition])
+        const offenders: string[] = []
+        for (const team of teams) {
+          const members = team.memberIds.map((id) => byId.get(id)).filter((p) => p !== undefined)
+          const hasJunior = members.some((p) => p!.position === rule.juniorPosition)
+          const hasMentor = members.some((p) => mentorPositions.has(p!.position))
+          if (hasJunior && !hasMentor) offenders.push(team.name)
+        }
+        if (offenders.length > 0) {
+          ruleResults.push({
+            ...base,
+            ok: false,
+            message: `нет наставника в: ${offenders.join(', ')}`,
           })
         } else {
           ruleResults.push({ ...base, ok: true, message: 'выполнено' })

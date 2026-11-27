@@ -25,10 +25,15 @@ export interface ParticipantInput {
 /** Режим определения размера команд */
 export type SizingMode = 'even' | 'limits'
 
+/** Приоритет правила: строгое или желательное */
+export type RulePriority = 'strict' | 'soft'
+
 interface RuleBase {
   id: string
   /** Правило можно включать и выключать, не удаляя */
   enabled: boolean
+  /** По умолчанию строгое ('strict') */
+  priority?: RulePriority
 }
 
 /** Правило: двое должны оказаться в одной команде */
@@ -45,19 +50,70 @@ export interface SeparateRule extends RuleBase {
   b: string
 }
 
-/** Правило: не больше N участников указанного ранга в команде */
+/** Правило: группа участников (2+) должна оказаться в одной команде */
+export interface GroupTogetherRule extends RuleBase {
+  type: 'group-together'
+  memberIds: string[]
+}
+
+/** Правило: группа участников (2+) должна оказаться в разных командах */
+export interface GroupSeparateRule extends RuleBase {
+  type: 'group-separate'
+  memberIds: string[]
+}
+
+/** Правило: не больше N участников указанного ранга (или нескольких рангов) в команде */
 export interface LevelCapRule extends RuleBase {
   type: 'level-cap'
   position: Position
+  /** Если выбрано несколько рангов сразу — учитываются все перечисленные */
+  positions?: Position[]
   maxPerTeam: number
 }
-export type Rule = TogetherRule | SeparateRule | LevelCapRule
+
+/** Правило: минимум N участников указанного ранга (или нескольких рангов) в каждой команде */
+export interface LevelMinRule extends RuleBase {
+  type: 'level-min'
+  position: Position
+  /** Если выбрано несколько рангов сразу — учитываются все перечисленные */
+  positions?: Position[]
+  minPerTeam: number
+}
+
+/** Правило: участник закреплён за конкретной командой (0-based индекс) */
+export interface PinRule extends RuleBase {
+  type: 'pin'
+  participantId: string
+  teamIndex: number
+}
+
+/** Правило наставничества: если в команде есть ранг A, там должен быть хотя бы один ранг B */
+export interface MentorRule extends RuleBase {
+  type: 'mentor'
+  juniorPosition: Position
+  mentorPosition: Position
+}
+
+export type Rule =
+  | TogetherRule
+  | SeparateRule
+  | GroupTogetherRule
+  | GroupSeparateRule
+  | LevelCapRule
+  | LevelMinRule
+  | PinRule
+  | MentorRule
 
 /** Данные для создания правила (id и enabled проставляет стор) */
 export type RuleInput =
   | Omit<TogetherRule, 'id' | 'enabled'>
   | Omit<SeparateRule, 'id' | 'enabled'>
+  | Omit<GroupTogetherRule, 'id' | 'enabled'>
+  | Omit<GroupSeparateRule, 'id' | 'enabled'>
   | Omit<LevelCapRule, 'id' | 'enabled'>
+  | Omit<LevelMinRule, 'id' | 'enabled'>
+  | Omit<PinRule, 'id' | 'enabled'>
+  | Omit<MentorRule, 'id' | 'enabled'>
 
 /** Настройки распределения */
 export interface Settings {
@@ -71,8 +127,8 @@ export interface Settings {
   maxSize: number
   /** Настраиваемые веса встроенных рангов */
   weights: Record<BuiltinPosition, number>
-  /** Удалённые пользователем встроенные ранги (по умолчанию список пуст) */
-  removedBuiltinPositions: BuiltinPosition[]
+  /** Удалённые пользователем дефолтные ранги */
+  removedBuiltinPositions?: BuiltinPosition[]
   /** Пользовательские ранги со своими весами */
   customPositions: CustomPosition[]
   /** Правила совместного/раздельного размещения */
@@ -93,6 +149,8 @@ export interface RuleResult {
   label: string
   ok: boolean
   message: string
+  /** Мягкое (желательное) правило */
+  soft?: boolean
 }
 
 /** Баланс одной команды */

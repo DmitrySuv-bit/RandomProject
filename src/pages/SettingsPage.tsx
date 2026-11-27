@@ -28,10 +28,6 @@ export function SettingsPage() {
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <h3 className="text-base font-semibold">Правила размещения</h3>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          «Вместе» — двое в одной команде; «раздельно» — в разных; лимит — не больше N участников
-          ранга в команде. Правила можно временно выключать.
-        </p>
         <div className="mt-4">
           <RuleBuilder />
         </div>

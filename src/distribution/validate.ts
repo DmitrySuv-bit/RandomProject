@@ -1,4 +1,6 @@
 import { includedParticipants } from '@/domain/participants'
+import { resolvePosition } from '@/domain/positions'
+import { positionsOfRule } from '@/domain/rules'
 import type { Participant, Settings } from '@/domain/types'
 
 export interface DistributionIssue {
@@ -43,6 +45,34 @@ export function validateDistributionInput(
       })
     }
   }
+
+  /* Минимум ранга: участников этого ранга должно хватить на все команды */
+  const positionCounts = new Map<string, number>()
+  for (const p of pool) positionCounts.set(p.position, (positionCounts.get(p.position) ?? 0) + 1)
+  for (const rule of settings.rules) {
+    if (!rule.enabled || rule.type !== 'level-min') continue
+    const positions = positionsOfRule(rule)
+    const available = positions.reduce((sum, pos) => sum + (positionCounts.get(pos) ?? 0), 0)
+    if (available < teamCount * rule.minPerTeam) {
+      const label = positions
+        .map((pos) => resolvePosition(pos, settings)?.label ?? String(pos))
+        .join(' / ')
+      issues.push({
+        message: `Правило «минимум ${rule.minPerTeam} × ${label}»: нужно ${teamCount * rule.minPerTeam}, а в распределении ${available}`,
+      })
+    }
+  }
+
+  /* Закрепление: индекс команды должен существовать */
+  for (const rule of settings.rules) {
+    if (!rule.enabled || rule.type !== 'pin') continue
+    if (rule.teamIndex >= teamCount) {
+      issues.push({
+        message: `Закрепление за «Командой ${rule.teamIndex + 1}» невыполнимо: команд всего ${teamCount}`,
+      })
+    }
+  }
+
   return issues
 }
 

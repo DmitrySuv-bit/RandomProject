@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import { FALLBACK_POSITION, parseParticipantsCsv } from '@/domain/csv'
 import { uid } from '@/domain/id'
 import { generateNickname } from '@/domain/nicknames'
+import { positionsOfRule } from '@/domain/rules'
 import {
   DEFAULT_WEIGHTS,
   GOD_POSITION_ID,
@@ -22,6 +23,7 @@ import type {
   ParticipantInput,
   Rule,
   RuleInput,
+  RulePriority,
   Settings,
   SizingMode,
 } from '@/domain/types'
@@ -119,6 +121,8 @@ interface AppState {
   addRule: (input: RuleInput) => string | undefined
   removeRule: (id: string) => void
   toggleRule: (id: string) => void
+  /** Переключает приоритет правила: строгое или желательное */
+  setRulePriority: (id: string, priority: RulePriority) => void
 
   /* Результат распределения */
   setResult: (result: DistributionResult) => void
@@ -180,18 +184,29 @@ function withTextField<K extends 'fullName' | 'nickname'>(
 /** Используется ли ранг участниками или правилами */
 function isPositionUsed(state: Pick<AppState, 'participants' | 'settings'>, id: Position): boolean {
   const usedByParticipants = state.participants.some((p) => p.position === id)
-  const usedByRules = state.settings.rules.some(
-    (rule) => rule.type === 'level-cap' && rule.position === id,
-  )
+  const usedByRules = state.settings.rules.some((rule) => {
+    if (rule.type === 'level-cap' || rule.type === 'level-min') return positionsOfRule(rule).includes(id)
+    return (
+      (rule.type === 'mentor' && (rule.juniorPosition === id || rule.mentorPosition === id)) 
+    )
+  })
   return usedByParticipants || usedByRules
 }
 
 /** Ссылается ли правило на участника */
 function ruleUsesParticipant(rule: Rule, participantId: string): boolean {
-  return (
-    (rule.type === 'together' || rule.type === 'separate') &&
-    (rule.a === participantId || rule.b === participantId)
-  )
+  switch (rule.type) {
+    case 'together':
+    case 'separate':
+      return rule.a === participantId || rule.b === participantId
+    case 'group-together':
+    case 'group-separate':
+      return rule.memberIds.includes(participantId)
+    case 'pin':
+      return rule.participantId === participantId
+    default:
+      return false
+  }
 }
 
 /** Занятые прозвища участников (можно исключить одного) */
@@ -222,20 +237,61 @@ function resultTeamNames(state: Pick<AppState, 'result'>, excludeIndex?: number)
   return names
 }
 
-/** Проверка на дубль (пары симметричны) */
+/** Проверка на дубль (пары и множества симметричны) */
 function isDuplicateRule(rules: readonly Rule[], input: RuleInput): boolean {
+  const samePositions = (
+    a: { position: Position; positions?: Position[] },
+    b: { position: Position; positions?: Position[] },
+  ): boolean => {
+    const left = [...positionsOfRule(a)].sort().join(',')
+    const right = [...positionsOfRule(b)].sort().join(',')
+    return left === right
+  }
+  const sameMembers = (a: readonly string[], b: readonly string[]): boolean => {
+    if (a.length !== b.length) return false
+    const left = [...a].sort()
+    const right = [...b].sort()
+    return left.every((id, i) => id === right[i])
+  }
+
   return rules.some((rule) => {
     if (rule.type !== input.type) return false
-    if (rule.type === 'level-cap' && input.type === 'level-cap') {
-      return rule.position === input.position && rule.maxPerTeam === input.maxPerTeam
+    switch (input.type) {
+      case 'level-cap':
+        return (
+          rule.type === 'level-cap' &&
+          rule.maxPerTeam === input.maxPerTeam &&
+          samePositions(rule, input)
+        )
+      case 'level-min':
+        return (
+          rule.type === 'level-min' &&
+          rule.minPerTeam === input.minPerTeam &&
+          samePositions(rule, input)
+        )
+      case 'together':
+      case 'separate':
+        return (
+          (rule.type === 'together' || rule.type === 'separate') &&
+          ((rule.a === input.a && rule.b === input.b) || (rule.a === input.b && rule.b === input.a))
+        )
+      case 'group-together':
+      case 'group-separate':
+        return (
+          (rule.type === 'group-together' || rule.type === 'group-separate') &&
+          sameMembers(rule.memberIds, input.memberIds)
+        )
+      case 'pin':
+        return rule.type === 'pin' && rule.participantId === input.participantId
+      case 'mentor':
+        return (
+          rule.type === 'mentor' &&
+          rule.juniorPosition === input.juniorPosition &&
+          rule.mentorPosition === input.mentorPosition
+        )
+      default:
+        return false
     }
-    if (
-      (rule.type === 'together' || rule.type === 'separate') &&
-      (input.type === 'together' || input.type === 'separate')
-    ) {
-      return (rule.a === input.a && rule.b === input.b) || (rule.a === input.b && rule.b === input.a)
-    }
-    return false
   })
 }
 
@@ -535,14 +591,46 @@ export const useAppStore = create<AppState>()(
 
       addRule: (input) => {
         const state = get()
-        if ((input.type === 'together' || input.type === 'separate') && input.a === input.b) {
-          return undefined
+        switch (input.type) {
+          case 'together':
+          case 'separate':
+            if (input.a === input.b) return undefined
+            break
+          case 'group-together':
+          case 'group-separate':
+            if (input.memberIds.length < 2 || new Set(input.memberIds).size !== input.memberIds.length) {
+              return undefined
+            }
+            break
+          case 'level-cap':
+            if (input.maxPerTeam < 1 || positionsOfRule(input).length === 0) return undefined
+            break
+          case 'level-min':
+            if (input.minPerTeam < 1 || positionsOfRule(input).length === 0) return undefined
+            break
+          case 'pin':
+            if (input.teamIndex < 0) return undefined
+            break
+          case 'mentor':
+            if (input.juniorPosition === input.mentorPosition) return undefined
+            break
         }
-        if (input.type === 'level-cap' && input.maxPerTeam < 1) return undefined
         if (isDuplicateRule(state.settings.rules, input)) return undefined
         const rule: Rule = { ...input, id: uid(), enabled: true }
         set({ settings: { ...state.settings, rules: [...state.settings.rules, rule] } })
         return rule.id
+      },
+
+      /** Меняет приоритет правила (строгое / желательное) */
+      setRulePriority: (id, priority) => {
+        set((state) => ({
+          settings: {
+            ...state.settings,
+            rules: state.settings.rules.map((r) =>
+              r.id === id ? { ...r, priority: priority === 'strict' ? undefined : priority } : r,
+            ),
+          },
+        }))
       },
 
       removeRule: (id) => {

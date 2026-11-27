@@ -4,16 +4,34 @@ import type { Position } from '@/domain/positions'
 export interface OptimizationTargets {
   togetherPairs: ReadonlyArray<{ ruleId: string; a: string; b: string }>
   separatePairs: ReadonlyArray<{ ruleId: string; a: string; b: string }>
-  levelCaps: ReadonlyArray<{ ruleId: string; position: Position; maxPerTeam: number }>
+  /** Группы «все в одной команде» — учитываются вместе с парными «вместе» */
+  groupTogethers: ReadonlyArray<{ ruleId: string; memberIds: readonly string[] }>
+  /** Группы «все в разных командах» */
+  groupSeparates: ReadonlyArray<{ ruleId: string; memberIds: readonly string[] }>
+  levelCaps: ReadonlyArray<{ ruleId: string; positions: readonly Position[]; maxPerTeam: number }>
+  levelMins: ReadonlyArray<{ ruleId: string; positions: readonly Position[]; minPerTeam: number }>
+  /** Закреплённые участники: id → индекс команды */
+  pins: ReadonlyArray<{ ruleId: string; participantId: string; teamIndex: number }>
+  /** Наставничество: в команде с рангом `junior` должен быть ранг `mentor` */
+  mentors: ReadonlyArray<{ ruleId: string; junior: Position; mentor: Position }>
+  /** ruleId мягких (желательных) правил — штраф меньше */
+  softRuleIds: ReadonlySet<string>
   minSize: number
   maxSize: number
   weightOf: ReadonlyMap<string, number>
   positionOf: ReadonlyMap<string, Position>
 }
 
-/* Штрафы заведомо больше любого разбаланса весов, поэтому правила и лимиты — приоритет */
-const RULE_PENALTY = 1e9
+/*
+ * Приоритет целей — от высшего к низшему:
+ *   строгие правила → размеры команд → желательные правила → баланс весов.
+ * Каждый уровень важнее любого реального числа нарушений нижних: так, сто человек
+ * сверх лимита размера (1e11) дешевле одного нарушенного строгого правила.
+ */
+const RULE_PENALTY = 1e12
 const SIZE_PENALTY = 1e9
+/** Мягкие правила дешевле строгих, но всё ещё важнее баланса весов */
+const SOFT_RULE_PENALTY = 1e6
 
 export interface Solution {
   /** Распределение: индекс команды → id участников */
@@ -71,6 +89,19 @@ export function countPositionInTeam(
   return count
 }
 
+/** Число участников команды, чей ранг входит в набор */
+export function countPositionsInTeam(
+  teamMembers: readonly string[],
+  positions: ReadonlySet<Position>,
+  positionOf: ReadonlyMap<string, Position>,
+): number {
+  let count = 0
+  for (const id of teamMembers) {
+    if (positions.has(positionOf.get(id) as Position)) count++
+  }
+  return count
+}
+
 /**
  * Штраф решения: разброс сумм весов + нарушения правил и размеров.
  * Меньше — лучше.
@@ -89,22 +120,54 @@ export function scoreSolution(sol: Solution, targets: OptimizationTargets): numb
     if (size < targets.minSize) score += SIZE_PENALTY * (targets.minSize - size)
   }
 
-  for (const { a, b } of targets.togetherPairs) {
-    if (sol.teamOfMember.get(a) !== sol.teamOfMember.get(b)) score += RULE_PENALTY
+  const penaltyOf = (ruleId: string): number =>
+    targets.softRuleIds.has(ruleId) ? SOFT_RULE_PENALTY : RULE_PENALTY
+
+  for (const { ruleId, a, b } of targets.togetherPairs) {
+    if (sol.teamOfMember.get(a) !== sol.teamOfMember.get(b)) score += penaltyOf(ruleId)
   }
-  for (const { a, b } of targets.separatePairs) {
-    if (sol.teamOfMember.get(a) === sol.teamOfMember.get(b)) score += RULE_PENALTY
+  for (const { ruleId, a, b } of targets.separatePairs) {
+    if (sol.teamOfMember.get(a) === sol.teamOfMember.get(b)) score += penaltyOf(ruleId)
+  }
+  for (const { ruleId, memberIds } of targets.groupTogethers) {
+    const teams = new Set(memberIds.map((id) => sol.teamOfMember.get(id)))
+    if (teams.size > 1) score += penaltyOf(ruleId) * (teams.size - 1)
+  }
+  for (const { ruleId, memberIds } of targets.groupSeparates) {
+    const counts = new Map<number, number>()
+    for (const id of memberIds) {
+      const team = sol.teamOfMember.get(id)
+      if (team === undefined) continue
+      counts.set(team, (counts.get(team) ?? 0) + 1)
+    }
+    for (const count of counts.values()) {
+      if (count > 1) score += penaltyOf(ruleId) * (count - 1)
+    }
+  }
+  for (const { ruleId, participantId, teamIndex } of targets.pins) {
+    if (sol.teamOfMember.get(participantId) !== teamIndex) score += penaltyOf(ruleId)
   }
 
-  if (targets.levelCaps.length > 0) {
+  if (targets.levelCaps.length > 0 || targets.levelMins.length > 0 || targets.mentors.length > 0) {
     for (let t = 0; t < k; t++) {
       const members = sol.teams[t]!
       for (const cap of targets.levelCaps) {
-        let count = 0
+        const count = countPositionsInTeam(members, new Set(cap.positions), targets.positionOf)
+        if (count > cap.maxPerTeam) score += penaltyOf(cap.ruleId) * (count - cap.maxPerTeam)
+      }
+      for (const min of targets.levelMins) {
+        const count = countPositionsInTeam(members, new Set(min.positions), targets.positionOf)
+        if (count < min.minPerTeam) score += penaltyOf(min.ruleId) * (min.minPerTeam - count)
+      }
+      for (const mentor of targets.mentors) {
+        let hasJunior = false
+        let hasMentor = false
         for (const id of members) {
-          if (targets.positionOf.get(id) === cap.position) count++
+          const position = targets.positionOf.get(id)
+          if (position === mentor.junior) hasJunior = true
+          else if (position === mentor.mentor) hasMentor = true
         }
-        if (count > cap.maxPerTeam) score += RULE_PENALTY * (count - cap.maxPerTeam)
+        if (hasJunior && !hasMentor) score += penaltyOf(mentor.ruleId)
       }
     }
   }

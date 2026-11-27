@@ -543,6 +543,30 @@ describe('правила', () => {
     useAppStore.getState().toggleRule(ruleId)
     expect(useAppStore.getState().settings.rules[0]!.enabled).toBe(true)
   })
+
+  it('addRule сохраняет приоритет: строгое правило хранится без поля priority', () => {
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
+    const b = useAppStore.getState().addParticipant({ fullName: 'Б', position: 'programmer' })!
+    useAppStore.getState().addRule({ type: 'together', a, b })
+    useAppStore.getState().addRule({ type: 'separate', a, b, priority: 'soft' })
+
+    const [strict, soft] = useAppStore.getState().settings.rules
+    expect(strict!.priority).toBeUndefined()
+    expect(soft!.priority).toBe('soft')
+  })
+
+  it('setRulePriority переключает строгое ↔ желательное', () => {
+    const a = useAppStore.getState().addParticipant({ fullName: 'А', position: 'programmer' })!
+    const b = useAppStore.getState().addParticipant({ fullName: 'Б', position: 'programmer' })!
+    const ruleId = useAppStore.getState().addRule({ type: 'together', a, b })!
+
+    useAppStore.getState().setRulePriority(ruleId, 'soft')
+    expect(useAppStore.getState().settings.rules[0]!.priority).toBe('soft')
+
+    // возврат к строгому не оставляет лишнего поля
+    useAppStore.getState().setRulePriority(ruleId, 'strict')
+    expect(useAppStore.getState().settings.rules[0]!.priority).toBeUndefined()
+  })
 })
 
 describe('результат', () => {

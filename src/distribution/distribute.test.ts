@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { distribute } from './distribute'
+import { distribute, impossibleRuleReasons } from './distribute'
+import { computeReport } from './report'
+import { validateDistributionInput } from './validate'
 import { distributionSignature } from '@/domain/distribution-signature'
 import { uid } from '@/domain/id'
 import type { Position } from '@/domain/positions'
@@ -195,8 +197,9 @@ describe('distribute — правила', () => {
 })
 
 describe('distribute — невыполнимые правила (best effort)', () => {
-  it('группа «вместе» больше команды — правила помечены и участники распределены', () => {
-    // 8 участников, 4 команды по 2 → цепочка «вместе» из 3 человек не помещается
+  it('строгая группа «вместе» больше команды — остаётся вместе даже сверх лимита размера', () => {
+    // 8 участников, 4 команды по 2 → цепочка «вместе» из 3 человек не помещается,
+    // но строгое правило важнее размера команд: одна команда станет втрое больше другой
     const participants = makeParticipants(Array.from({ length: 8 }, (_, i) => [`У${i}`, 3] as const))
     const [a, b, c] = participants
     const settings = makeSettings({
@@ -208,9 +211,35 @@ describe('distribute — невыполнимые правила (best effort)',
     })
     const result = distribute(participants, settings, { seed: SEED })
 
-    // все распределены
+    // все распределены, никто не потерян
     const all = result.teams.flatMap((t) => t.memberIds)
     expect(new Set(all).size).toBe(8)
+
+    // оба правила выполнены: трое в одной команде
+    expect(result.report.ruleResults.map((r) => r.ok)).toEqual([true, true])
+    const teams = new Set([a!, b!, c!].map((p) => result.teams.findIndex((t) => t.memberIds.includes(p.id))))
+    expect(teams.size).toBe(1)
+
+    // размер команд принесли в жертву правилу: 3/2/2/1 вместо 2/2/2/2
+    expect(result.teams.map((t) => t.memberIds.length).sort((x, y) => x - y)).toEqual([1, 2, 2, 3])
+  })
+
+  it('желательная группа «вместе» больше команды — разбивается, правило помечено невыполнимым', () => {
+    // та же цепочка из 3 при командах по 2, но правила желательные: размер команд важнее
+    const participants = makeParticipants(Array.from({ length: 8 }, (_, i) => [`У${i}`, 3] as const))
+    const [a, b, c] = participants
+    const settings = makeSettings({
+      teamCount: 4,
+      rules: [
+        { type: 'together', id: uid(), enabled: true, priority: 'soft', a: a!.id, b: b!.id },
+        { type: 'together', id: uid(), enabled: true, priority: 'soft', a: b!.id, b: c!.id },
+      ],
+    })
+    const result = distribute(participants, settings, { seed: SEED })
+
+    // все распределены, размеры по правилу «поровну»
+    expect(new Set(result.teams.flatMap((t) => t.memberIds)).size).toBe(8)
+    expect(result.teams.map((t) => t.memberIds.length)).toEqual([2, 2, 2, 2])
 
     // оба правила помечены невыполнимыми с понятной причиной
     expect(result.report.ruleResults).toHaveLength(2)
@@ -218,6 +247,28 @@ describe('distribute — невыполнимые правила (best effort)',
       expect(ruleResult.ok).toBe(false)
       expect(ruleResult.message).toContain('не помещается')
     }
+  })
+
+  it('причина «не помещается» видна и в живом отчёте, который считает страница результата', () => {
+    const participants = makeParticipants(Array.from({ length: 8 }, (_, i) => [`У${i}`, 3] as const))
+    const [a, b, c] = participants
+    const settings = makeSettings({
+      teamCount: 4,
+      rules: [
+        { type: 'together', id: uid(), enabled: true, priority: 'soft', a: a!.id, b: b!.id },
+        { type: 'together', id: uid(), enabled: true, priority: 'soft', a: b!.id, b: c!.id },
+      ],
+    })
+    const result = distribute(participants, settings, { seed: SEED })
+
+    // без причин живой отчёт показывает только факт нарушения…
+    const plain = computeReport(result.teams, participants, settings).ruleResults[0]!
+    expect(plain.message).not.toContain('не помещается')
+    // …а с ними — объяснение
+    const reasons = impossibleRuleReasons(participants, settings)
+    expect(computeReport(result.teams, participants, settings, reasons).ruleResults[0]!.message).toContain(
+      'не помещается',
+    )
   })
 
   it('«раздельно» конфликтует с «вместе» — помечено невыполнимым', () => {
@@ -508,5 +559,212 @@ describe('distribute — подпись входа', () => {
 
     const total = result.report.balance.reduce((sum, b) => sum + b.totalWeight, 0)
     expect(total).toBe(3 + 3 + 100)
+  })
+})
+
+describe('distribute — новые правила размещения', () => {
+  /** В какой команде (индекс) оказался участник */
+  const teamIndexOf = (result: ReturnType<typeof distribute>, participantId: string): number =>
+    result.teams.findIndex((team) => team.memberIds.includes(participantId))
+
+  it('минимум ранга: в каждой команде есть нужное число участников ранга', () => {
+    // 4 лидера и 8 обычных — по 2 лида на команду при 2 командах
+    const participants = makeParticipants([
+      ['Л1', 4], ['Л2', 4], ['Л3', 4], ['Л4', 4],
+      ...Array.from({ length: 8 }, (_, i): [string, number] => [`О${i}`, 3]),
+    ])
+    const rules = [{ type: 'level-min' as const, id: uid(), enabled: true, position: 'lead-engineer', minPerTeam: 2 }]
+    const result = distribute(participants, makeSettings({ teamCount: 2, rules }), { seed: SEED })
+
+    expect(result.report.ruleResults[0]?.ok).toBe(true)
+    for (const team of result.teams) {
+      const leads = team.memberIds.filter((id) => participants.find((p) => p.id === id)?.position === 'lead-engineer')
+      expect(leads).toHaveLength(2)
+    }
+  })
+
+  it('минимум ранга на несколько рангов: учитывается сумма по выбранным', () => {
+    // 3 «старших» (3) и 3 «ведущих» (4) = 6 сильных, по 3 на команду
+    const participants = makeParticipants([
+      ['С1', 3], ['С2', 3], ['С3', 3], ['В1', 4], ['В2', 4], ['В3', 4],
+      ...Array.from({ length: 6 }, (_, i): [string, number] => [`О${i}`, 1]),
+    ])
+    const rules = [
+      {
+        type: 'level-min' as const,
+        id: uid(),
+        enabled: true,
+        position: 'senior-engineer',
+        positions: ['senior-engineer', 'lead-engineer'],
+        minPerTeam: 3,
+      },
+    ]
+    const result = distribute(participants, makeSettings({ teamCount: 2, rules }), { seed: SEED })
+
+    expect(result.report.ruleResults[0]?.ok).toBe(true)
+    const strong = new Set(['senior-engineer', 'lead-engineer'])
+    for (const team of result.teams) {
+      const count = team.memberIds.filter((id) => strong.has(participants.find((p) => p.id === id)!.position)).length
+      expect(count).toBe(3)
+    }
+  })
+
+  it('лимит на несколько рангов ограничивает суммарное число', () => {
+    // 6 сильных (по 3 каждого вида) — при лимите 3 на команду сильные делятся поровну
+    const participants = makeParticipants([
+      ['С1', 3], ['С2', 3], ['С3', 3], ['В1', 4], ['В2', 4], ['В3', 4],
+      ...Array.from({ length: 6 }, (_, i): [string, number] => [`О${i}`, 1]),
+    ])
+    const rules = [
+      {
+        type: 'level-cap' as const,
+        id: uid(),
+        enabled: true,
+        position: 'senior-engineer',
+        positions: ['senior-engineer', 'lead-engineer'],
+        maxPerTeam: 3,
+      },
+    ]
+    const result = distribute(participants, makeSettings({ teamCount: 2, rules }), { seed: SEED })
+
+    expect(result.report.ruleResults[0]?.ok).toBe(true)
+    const strong = new Set(['senior-engineer', 'lead-engineer'])
+    for (const team of result.teams) {
+      const count = team.memberIds.filter((id) => strong.has(participants.find((p) => p.id === id)!.position)).length
+      expect(count).toBeLessThanOrEqual(3)
+    }
+  })
+
+  it('закрепление: участник всегда в указанной команде, остальные раскладываются', () => {
+    const participants = makeParticipants(Array.from({ length: 8 }, (_, i) => [`У${i}`, (i % 5) + 1] as const))
+    const [captain, ...rest] = participants
+    const rules = [{ type: 'pin' as const, id: uid(), enabled: true, participantId: captain!.id, teamIndex: 1 }]
+    const result = distribute(participants, makeSettings({ teamCount: 2, rules }), { seed: SEED })
+
+    expect(teamIndexOf(result, captain!.id)).toBe(1)
+    expect(result.report.ruleResults[0]?.ok).toBe(true)
+    // никто не потерялся
+    const all = result.teams.flatMap((team) => team.memberIds)
+    expect(all).toHaveLength(rest.length + 1)
+  })
+
+  it('закрепление за несуществующей командой блокирует распределение на этапе валидации', () => {
+    const participants = makeParticipants(Array.from({ length: 4 }, (_, i) => [`У${i}`, 3] as const))
+    const rules = [{ type: 'pin' as const, id: uid(), enabled: true, participantId: participants[0]!.id, teamIndex: 5 }]
+
+    // команда 6 не существует — валидация не пропускает такой вход
+    const issues = validateDistributionInput(participants, makeSettings({ teamCount: 2, rules }))
+    expect(issues).toHaveLength(1)
+    expect(issues[0]?.message).toContain('команд всего 2')
+    expect(() => distribute(participants, makeSettings({ teamCount: 2, rules }), { seed: SEED })).toThrow()
+  })
+
+  it('группа «вместе»: три и более участников в одной команде', () => {
+    const participants = makeParticipants(Array.from({ length: 8 }, (_, i) => [`У${i}`, 3] as const))
+    const group = participants.slice(0, 3).map((p) => p.id)
+    const rules = [{ type: 'group-together' as const, id: uid(), enabled: true, memberIds: group }]
+    const result = distribute(participants, makeSettings({ teamCount: 2, rules }), { seed: SEED })
+
+    expect(result.report.ruleResults[0]?.ok).toBe(true)
+    const teams = new Set(group.map((id) => teamIndexOf(result, id)))
+    expect(teams.size).toBe(1)
+  })
+
+  it('группа «раздельно»: каждый в своей команде', () => {
+    const participants = makeParticipants(Array.from({ length: 8 }, (_, i) => [`У${i}`, 3] as const))
+    const group = participants.slice(0, 3).map((p) => p.id)
+    const rules = [{ type: 'group-separate' as const, id: uid(), enabled: true, memberIds: group }]
+    const result = distribute(participants, makeSettings({ teamCount: 3, rules }), { seed: SEED })
+
+    expect(result.report.ruleResults[0]?.ok).toBe(true)
+    const teams = new Set(group.map((id) => teamIndexOf(result, id)))
+    expect(teams.size).toBe(3)
+  })
+
+  it('строгая группа не разбивается ради размера команд, когда четверым тесно по трое', () => {
+    // 24 участника, 8 команд по 3: четвёрка не помещается, но строгое правило важнее.
+    // Раньше штраф за размер равнялся штрафу за правило, и группа молча разбивалась.
+    const participants = makeParticipants(
+      Array.from({ length: 24 }, (_, i): [string, number] => [`У${i}`, (i % 5) + 1]),
+    )
+    const group = participants.slice(0, 4).map((p) => p.id)
+    const rules = [{ type: 'group-together' as const, id: uid(), enabled: true, memberIds: group }]
+    const result = distribute(participants, makeSettings({ teamCount: 8, rules }), { seed: SEED })
+
+    expect(result.report.ruleResults[0]?.ok).toBe(true)
+    expect(new Set(group.map((id) => teamIndexOf(result, id))).size).toBe(1)
+    // размером поступились: одна команда из четырёх и одна из двух
+    expect(result.teams.map((t) => t.memberIds.length).sort((x, y) => x - y)).toEqual([2, 3, 3, 3, 3, 3, 3, 4])
+  })
+
+  it('то же в режиме «границы»: минимальный размер команды не перевешивает строгое правило', () => {
+    const participants = makeParticipants(
+      Array.from({ length: 24 }, (_, i): [string, number] => [`У${i}`, (i % 5) + 1]),
+    )
+    const group = participants.slice(0, 4).map((p) => p.id)
+    const rules = [{ type: 'group-together' as const, id: uid(), enabled: true, memberIds: group }]
+    const settings = makeSettings({ teamCount: 8, sizingMode: 'limits', minSize: 3, maxSize: 10, rules })
+    const result = distribute(participants, settings, { seed: SEED })
+
+    expect(result.report.ruleResults[0]?.ok).toBe(true)
+    expect(new Set(group.map((id) => teamIndexOf(result, id))).size).toBe(1)
+    expect(result.teams.map((t) => t.memberIds.length).sort((x, y) => x - y)).toEqual([2, 3, 3, 3, 3, 3, 3, 4])
+  })
+
+  it('наставничество: с каждым «младшим» в команде есть «старший»', () => {
+    // 2 джуна и 2 сеньора, 2 команды — в каждой команде должен быть сеньор, если есть джун
+    const participants = makeParticipants([
+      ['Д1', 1], ['Д2', 1], ['С1', 3], ['С2', 3],
+      ...Array.from({ length: 4 }, (_, i): [string, number] => [`О${i}`, 2]),
+    ])
+    const rules = [
+      { type: 'mentor' as const, id: uid(), enabled: true, juniorPosition: 'programmer', mentorPosition: 'senior-engineer' },
+    ]
+    const result = distribute(participants, makeSettings({ teamCount: 2, rules }), { seed: SEED })
+
+    expect(result.report.ruleResults[0]?.ok).toBe(true)
+    for (const team of result.teams) {
+      const positions = team.memberIds.map((id) => participants.find((p) => p.id === id)!.position)
+      const hasJunior = positions.includes('programmer')
+      const hasSenior = positions.includes('senior-engineer')
+      if (hasJunior) expect(hasSenior).toBe(true)
+    }
+  })
+
+  it('желательное правило уступает строгому, но помечается в отчёте', () => {
+    // Строгое «вместе» требует пару в одной команде; желательное «раздельно» для той же пары — противоречие.
+    const participants = makeParticipants(Array.from({ length: 8 }, (_, i) => [`У${i}`, 3] as const))
+    const [a, b] = participants
+    const rules = [
+      { type: 'together' as const, id: uid(), enabled: true, a: a!.id, b: b!.id },
+      { type: 'separate' as const, id: uid(), enabled: true, priority: 'soft' as const, a: a!.id, b: b!.id },
+    ]
+    const result = distribute(participants, makeSettings({ teamCount: 2, rules }), { seed: SEED })
+
+    // Вместе — выполнено (строгое), раздельно — нарушено, но помечено как мягкое
+    const together = result.report.ruleResults.find((r) => r.label.includes('в одной команде'))!
+    const separate = result.report.ruleResults.find((r) => r.label.includes('в разных командах'))!
+    expect(together.ok).toBe(true)
+    expect(separate.ok).toBe(false)
+    expect(separate.soft).toBe(true)
+    expect(together.soft).toBeFalsy()
+  })
+
+  it('желательное правило выполняется, если не мешает остальным', () => {
+    // Желательный минимум ранга выполним — алгоритм его удовлетворит, т.к. штраф меньше, но не нулевой
+    const participants = makeParticipants([
+      ['Л1', 4], ['Л2', 4],
+      ...Array.from({ length: 6 }, (_, i): [string, number] => [`О${i}`, 3]),
+    ])
+    const rules = [
+      { type: 'level-min' as const, id: uid(), enabled: true, priority: 'soft' as const, position: 'lead-engineer', minPerTeam: 1 },
+    ]
+    const result = distribute(participants, makeSettings({ teamCount: 2, rules }), { seed: SEED })
+
+    expect(result.report.ruleResults[0]?.ok).toBe(true)
+    expect(result.report.ruleResults[0]?.soft).toBe(true)
+    for (const team of result.teams) {
+      expect(team.memberIds.some((id) => participants.find((p) => p.id === id)?.position === 'lead-engineer')).toBe(true)
+    }
   })
 })
