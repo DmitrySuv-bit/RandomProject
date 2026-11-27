@@ -15,6 +15,8 @@ interface TeamCardProps {
   weightOf: (position: Position) => number
   /** Подсвеченные поиском участники */
   highlightedIds?: ReadonlySet<string>
+  /** ID участника, только что вставленного перетаскиванием */
+  insertedId?: string | null
   /** Переименование команды (не передан — название статичное) */
   onRename?: (name: string) => void
 }
@@ -27,6 +29,7 @@ export function TeamCard({
   participantsById,
   weightOf,
   highlightedIds,
+  insertedId,
   onRename,
 }: TeamCardProps) {
   const { setNodeRef, isOver } = useDroppable({ id: team.id, data: { type: 'team' } })
@@ -86,6 +89,7 @@ export function TeamCard({
                 weight={weightOf(participant.position)}
                 highlighted={highlightedIds?.has(id)}
                 excluded={!participant.included}
+                justInserted={insertedId === id}
               />
             )
           })}

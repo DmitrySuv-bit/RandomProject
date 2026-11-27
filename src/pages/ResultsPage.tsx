@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   DndContext,
   PointerSensor,
@@ -90,6 +90,7 @@ export function ResultsPage() {
 
   const handleDistribute = () => {
     if (issues.length > 0) return
+    clearInsertFeedback()
     const next = distribute(participants, settings)
     setResult(next)
   }
@@ -101,8 +102,92 @@ export function ResultsPage() {
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
+  const gridRef = useRef<HTMLDivElement>(null)
+  const pendingFlipRef = useRef<{ rects: Map<string, DOMRect>; movedId: string } | null>(null)
+  const activeFlipCleanupRef = useRef<(() => void) | null>(null)
+  const insertTimerRef = useRef<number | null>(null)
+  const [insertedId, setInsertedId] = useState<string | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (insertTimerRef.current !== null) window.clearTimeout(insertTimerRef.current)
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    const pending = pendingFlipRef.current
+    pendingFlipRef.current = null
+    const container = gridRef.current
+    if (!pending || !container) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    const cleanups: Array<() => void> = []
+    const elements = container.querySelectorAll<HTMLElement>('[data-participant-id]')
+
+    for (const el of elements) {
+      const id = el.dataset.participantId
+      if (!id) continue
+      const prevRect = pending.rects.get(id)
+      if (!prevRect) continue
+
+      const nextRect = el.getBoundingClientRect()
+      const dx = prevRect.left - nextRect.left
+      const dy = prevRect.top - nextRect.top
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue
+
+      const isMoved = id === pending.movedId
+      el.style.transition = 'none'
+      el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`
+      if (isMoved) el.style.zIndex = '20'
+
+      // Форсируем пересчёт стилей, чтобы браузер зафиксировал начальную точку FLIP
+      el.getBoundingClientRect()
+
+      el.style.transition = `transform ${FLIP_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
+      el.style.transform = 'translate3d(0, 0, 0)'
+
+      let cleaned = false
+      const cleanup = () => {
+        if (cleaned) return
+        cleaned = true
+        window.clearTimeout(timer)
+        el.removeEventListener('transitionend', onEnd)
+        el.style.transition = ''
+        el.style.transform = ''
+        if (isMoved) el.style.zIndex = ''
+      }
+      const onEnd = (event: TransitionEvent) => {
+        if (event.target === el && event.propertyName === 'transform') cleanup()
+      }
+      const timer = window.setTimeout(cleanup, FLIP_DURATION_MS + 40)
+      el.addEventListener('transitionend', onEnd)
+      cleanups.push(cleanup)
+    }
+
+    const cancelAll = () => {
+      for (const fn of cleanups) fn()
+    }
+    activeFlipCleanupRef.current = cancelAll
+    return () => {
+      cancelAll()
+      if (activeFlipCleanupRef.current === cancelAll) activeFlipCleanupRef.current = null
+    }
+  }, [result])
+
+  const clearInsertFeedback = () => {
+    activeFlipCleanupRef.current?.()
+    activeFlipCleanupRef.current = null
+    pendingFlipRef.current = null
+    if (insertTimerRef.current !== null) {
+      window.clearTimeout(insertTimerRef.current)
+      insertTimerRef.current = null
+    }
+    setInsertedId(null)
+  }
+
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || !result) return
+    const activeId = String(active.id)
     // Место вставки: линия показывает его ещё во время перетаскивания
     const position = dropPosition(
       String(over.id),
@@ -110,7 +195,25 @@ export function ResultsPage() {
       verticalCenter(active.rect.current.translated),
       result.teams,
     )
-    if (position) moveParticipant(String(active.id), position.teamId, position.index)
+    if (!position) return
+
+    activeFlipCleanupRef.current?.()
+    activeFlipCleanupRef.current = null
+
+    const prevTeams = result.teams
+    const prevRects = captureChipRects(gridRef.current)
+    moveParticipant(activeId, position.teamId, position.index)
+    const nextTeams = useAppStore.getState().result?.teams
+
+    if (nextTeams && nextTeams !== prevTeams) {
+      pendingFlipRef.current = { rects: prevRects, movedId: activeId }
+      setInsertedId(activeId)
+      if (insertTimerRef.current !== null) window.clearTimeout(insertTimerRef.current)
+      insertTimerRef.current = window.setTimeout(() => {
+        setInsertedId(null)
+        insertTimerRef.current = null
+      }, INSERT_ANIMATION_MS)
+    }
   }
 
   return (
@@ -175,8 +278,13 @@ export function ResultsPage() {
 
           <ReportPanel report={report} teams={result.teams} onRenameTeam={renameTeam} />
 
-          <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragEnd={handleDragEnd}>
-            <div className="grid gap-4 sm:grid-cols-2">
+          <DndContext
+            sensors={sensors}
+            collisionDetection={collisionDetection}
+            onDragStart={clearInsertFeedback}
+            onDragEnd={handleDragEnd}
+          >
+            <div ref={gridRef} className="grid gap-4 sm:grid-cols-2">
               {result.teams.map((team, index) => (
                 <TeamCard
                   key={team.id}
@@ -186,6 +294,7 @@ export function ResultsPage() {
                   participantsById={byId}
                   weightOf={(position) => weightOfPosition(position, settings)}
                   highlightedIds={matchIds}
+                  insertedId={insertedId}
                   onRename={(name) => renameTeam(team.id, name)}
                 />
               ))}
@@ -206,6 +315,19 @@ export function ResultsPage() {
       )}
     </div>
   )
+}
+
+const FLIP_DURATION_MS = 280
+const INSERT_ANIMATION_MS = 650
+
+function captureChipRects(container: HTMLElement | null): Map<string, DOMRect> {
+  const rects = new Map<string, DOMRect>()
+  if (!container) return rects
+  for (const el of container.querySelectorAll<HTMLElement>('[data-participant-id]')) {
+    const id = el.dataset.participantId
+    if (id) rects.set(id, el.getBoundingClientRect())
+  }
+  return rects
 }
 
 /** `settingsHint` — добавить подсказку про вкладку «Настройки»; без него причину решают галочки участников */

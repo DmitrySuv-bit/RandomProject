@@ -14,3 +14,49 @@ html {
 html.dark {
   color-scheme: dark;
 }
+
+:root {
+  --chip-insert-bg: rgb(238 242 255);
+  --chip-insert-border: rgb(99 102 241);
+  --chip-insert-ring: rgb(99 102 241 / 0.25);
+}
+
+html.dark {
+  --chip-insert-bg: rgb(49 46 129 / 0.45);
+  --chip-insert-border: rgb(129 140 248);
+  --chip-insert-ring: rgb(129 140 248 / 0.28);
+}
+
+/* Анимация вставки перенесённой карточки участника: мягкая посадка и затухающая подсветка */
+@keyframes chip-insert {
+  0% {
+    scale: 1.03;
+    opacity: 0.72;
+    background-color: var(--chip-insert-bg);
+    border-color: var(--chip-insert-border);
+    box-shadow:
+      0 0 0 3px var(--chip-insert-ring),
+      0 10px 22px -6px var(--chip-insert-ring);
+  }
+  35% {
+    scale: 1.015;
+    opacity: 1;
+    background-color: var(--chip-insert-bg);
+    border-color: var(--chip-insert-border);
+    box-shadow: 0 0 0 3px var(--chip-insert-ring);
+  }
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+.animate-chip-insert {
+  animation: chip-insert 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-chip-insert {
+    animation: none;
+  }
+}

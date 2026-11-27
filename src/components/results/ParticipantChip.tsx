@@ -14,6 +14,8 @@ interface ParticipantChipProps {
   highlighted?: boolean
   /** Участник снят с галочки участия — остаётся в команде только до перераспределения */
   excluded?: boolean
+  /** Карточка только что вставлена сюда перетаскиванием */
+  justInserted?: boolean
 }
 
 /**
@@ -26,6 +28,7 @@ export function ParticipantChip({
   weight,
   highlighted = false,
   excluded = false,
+  justInserted = false,
 }: ParticipantChipProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: participant.id,
@@ -53,6 +56,7 @@ export function ParticipantChip({
         setNodeRef(node)
         setDropRef(node)
       }}
+      data-participant-id={participant.id}
       {...listeners}
       {...attributes}
       style={{ transform: CSS.Translate.toString(transform) }}
@@ -67,7 +71,7 @@ export function ParticipantChip({
           : ''
       } ${isOver ? 'border-indigo-400 dark:border-indigo-500/60' : ''} ${
         isDragging ? 'z-10 opacity-50 ring-2 ring-indigo-400' : ''
-      }`}
+      } ${justInserted && !isDragging ? 'z-10 animate-chip-insert' : ''}`}
     >
       <span className={`flex min-w-0 flex-1 items-center gap-2.5 ${excluded ? 'opacity-50' : ''}`}>
         <span
