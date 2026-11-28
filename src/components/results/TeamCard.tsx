@@ -65,10 +65,11 @@ export function TeamCard({
           : 'border-slate-200 dark:border-slate-800'
       }`}
     >
-      <header className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <TeamBadge index={index} className="h-7 w-7 text-sm shadow-sm" />
-          <h3 className="min-w-0 flex-1 text-lg font-bold leading-7 text-slate-900 dark:text-white">
+      {/* Название занимает всю ширину строки, показатели — строкой ниже, от начала названия */}
+      <header className="mb-3 flex items-start gap-2.5">
+        <TeamBadge index={index} className="h-7 w-7 text-sm shadow-sm" />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-lg font-bold leading-7 text-slate-900 dark:text-white">
             {/* инпут выше текста на рамку+паддинги — компенсируем, чтобы карточка не прыгала */}
             <EditableTeamName
               value={team.name}
@@ -77,35 +78,35 @@ export function TeamCard({
               buttonClassName="break-words"
             />
           </h3>
-        </div>
-        <div
-          title={
-            sizeIssue === 'large'
-              ? `Больше максимума: в команде должно быть ${boundsLabel}`
-              : sizeIssue === 'small'
-                ? `Меньше минимума: в команде должно быть ${boundsLabel}`
-                : `${count} участников, суммарный вес ${totalWeight}`
-          }
-          className="flex shrink-0 flex-wrap items-center justify-end gap-1 text-xs tabular-nums"
-        >
-          <span
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
-              sizeIssue
-                ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
-                : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-            }`}
+          <div
+            title={
+              sizeIssue === 'large'
+                ? `Больше максимума: в команде должно быть ${boundsLabel}`
+                : sizeIssue === 'small'
+                  ? `Меньше минимума: в команде должно быть ${boundsLabel}`
+                  : `${count} участников, суммарный вес ${totalWeight}`
+            }
+            className="mt-1.5 flex flex-wrap items-center justify-end gap-1 text-xs tabular-nums"
           >
-            {sizeIssue && <TriangleAlert aria-hidden="true" className="size-3" />}
-            {count} чел
-          </span>
-          <span className="rounded-full bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
-            Σ {totalWeight}
-          </span>
-          {avgWeight !== null && (
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-              ⌀ {avgWeight}
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
+                sizeIssue
+                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                  : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+              }`}
+            >
+              {sizeIssue && <TriangleAlert aria-hidden="true" className="size-3" />}
+              {count} чел
             </span>
-          )}
+            <span className="rounded-full bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+              Σ {totalWeight}
+            </span>
+            {avgWeight !== null && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                ⌀ {avgWeight}
+              </span>
+            )}
+          </div>
         </div>
       </header>
 

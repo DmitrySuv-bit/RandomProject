@@ -1,7 +1,7 @@
 import { useId, type KeyboardEvent } from 'react'
 import { useDraggable, useDndContext, useDroppable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowRightLeft, ChevronDown, GripVertical } from 'lucide-react'
+import { ArrowRightLeft, ChevronDown, GripVertical, Scale } from 'lucide-react'
 import { landsAfter, verticalCenter } from '@/domain/drop-position'
 import { normalizeKeyCode } from '@/domain/keyboard'
 import { resolvePosition } from '@/domain/positions'
@@ -118,7 +118,12 @@ export function ParticipantChip({
             {participant.nickname || '—'}
           </span>
         </span>
-        <span className="shrink-0 text-xs tabular-nums text-slate-500 dark:text-slate-400">
+        <span
+          title={`Вес ранга: ${weight}`}
+          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
+        >
+          <Scale aria-hidden="true" className="size-3" />
+          <span className="sr-only">Вес ранга: </span>
           {weight}
         </span>
       </span>
