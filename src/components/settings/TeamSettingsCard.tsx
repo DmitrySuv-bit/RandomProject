@@ -1,30 +1,47 @@
 import { useState } from 'react'
-import { AlertTriangle, Check, ChevronRight } from 'lucide-react'
+import { AlertTriangle, Check, RefreshCw } from 'lucide-react'
 import { includedParticipants } from '@/domain/participants'
 import { HUMAN_FORMS_AFTER_PO, PERSON_FORMS, TEAM_FORMS, pluralRu } from '@/domain/plural'
 import { useAppStore } from '@/stores/app-store'
+import { Button } from '@/components/ui/Button'
+import { UndoBanner } from '@/components/ui/UndoBanner'
 import { NumberField } from './NumberField'
-import { TeamBadge } from '@/components/results/TeamBadge'
 import { useRovingRadio } from '@/components/ui/useRovingRadio'
 
-const NAME_INPUT_CLASS =
-  'min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:placeholder:text-slate-400'
-
-/** Карточка «Команды»: количество, режим размера, названия и сводка */
+/** Карточка «Команды»: количество, режим размера, перегенерация названий и сводка */
 export function TeamSettingsCard() {
   const totalCount = useAppStore((s) => s.participants.length)
   // Расчёт размеров — только по участникам с галочкой участия
   const participantsCount = useAppStore((s) => includedParticipants(s.participants).length)
   const settings = useAppStore((s) => s.settings)
+  // Названия есть только у готового результата — без него «Изменить названия» нечего
+  const hasResult = useAppStore((s) => s.result !== null)
   const setTeamCount = useAppStore((s) => s.setTeamCount)
-  const setTeamName = useAppStore((s) => s.setTeamName)
   const setSizingMode = useAppStore((s) => s.setSizingMode)
   const setSizeLimits = useAppStore((s) => s.setSizeLimits)
+  const generateTeamNames = useAppStore((s) => s.generateTeamNames)
+  const restoreTeamNames = useAppStore((s) => s.restoreTeamNames)
 
   const { teamCount, sizingMode, minSize, maxSize } = settings
   const excludedCount = totalCount - participantsCount
-  const [namesOpen, setNamesOpen] = useState(false)
-  const namedCount = settings.teamNames.filter((name) => name.trim() !== '').length
+
+  const [namesSpinKey, setNamesSpinKey] = useState(0)
+  /** Названия до «Изменить названия» — для отмены: среди них могут быть введённые вручную */
+  const [namesUndo, setNamesUndo] = useState<{ teamNames: string[]; resultNames: string[] } | null>(
+    null,
+  )
+
+  const handleGenerateNames = () => {
+    // стор на момент клика, а не из последней отрисовки: снимок для отмены должен быть точным
+    const current = useAppStore.getState()
+    if (!current.result) return
+    setNamesSpinKey((k) => k + 1)
+    setNamesUndo({
+      teamNames: [...current.settings.teamNames],
+      resultNames: current.result.teams.map((t) => t.name),
+    })
+    generateTeamNames()
+  }
 
   const sizingKeyDown = useRovingRadio((index) => setSizingMode(index === 0 ? 'even' : 'limits'))
   const radioClass = (active: boolean): string =>
@@ -34,7 +51,37 @@ export function TeamSettingsCard() {
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      <h3 className="text-base font-semibold">Команды</h3>
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="text-base font-semibold">Команды</h3>
+        <Button
+          variant="ghost"
+          className="ml-auto"
+          onClick={handleGenerateNames}
+          disabled={!hasResult}
+          title={
+            hasResult
+              ? 'Перегенерировать все названия команд (включая заданные вручную). Действие можно отменить'
+              : 'Команды ещё не распределены — нажмите «Распределить» на вкладке «Результат»'
+          }
+        >
+          <RefreshCw
+            key={namesSpinKey}
+            aria-hidden="true"
+            className={`size-3.5 ${namesSpinKey > 0 ? 'animate-icon-spin' : ''}`}
+          />
+          Изменить названия команд
+        </Button>
+      </div>
+
+      {namesUndo && (
+        <div className="mt-4">
+          <UndoBanner
+            message="Названия команд изменены"
+            onUndo={() => restoreTeamNames(namesUndo.teamNames, namesUndo.resultNames)}
+            onClose={() => setNamesUndo(null)}
+          />
+        </div>
+      )}
 
       <div className="mt-4 flex flex-wrap items-start gap-x-8 gap-y-4">
         <div className="text-sm">
@@ -133,48 +180,11 @@ export function TeamSettingsCard() {
         maxSize={maxSize}
       />
 
-      {/* Названия: свёрнуто, чтобы не растягивать страницу при большом числе команд */}
-      <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
-        <button
-          type="button"
-          aria-expanded={namesOpen}
-          onClick={() => setNamesOpen((open) => !open)}
-          className="flex w-full items-center gap-2 rounded-lg text-left text-sm font-semibold text-slate-600 transition-colors duration-150 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-300 dark:hover:text-white"
-        >
-          <ChevronRight
-            aria-hidden="true"
-            className={`size-4 shrink-0 transition-transform duration-150 ${namesOpen ? 'rotate-90' : ''}`}
-          />
-          Названия команд
-          <span className="ml-auto text-xs font-normal text-slate-500 dark:text-slate-400">
-            {namedCount > 0 ? `задано ${namedCount} из ${teamCount}` : 'выпадут случайно'}
-          </span>
-        </button>
-        {namesOpen && (
-          <div className="animate-pop-in mt-3 space-y-3">
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Пустое поле — при распределении выпадет случайное название и запомнится здесь.
-              Переименовать команду можно и на вкладке «Результат».
-            </p>
-            <ul className="grid max-h-72 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
-              {Array.from({ length: teamCount }, (_, index) => (
-                <li key={index} className="flex items-center gap-2">
-                  <TeamBadge index={index} className="size-6 shrink-0 text-xs" />
-                  <input
-                    type="text"
-                    value={settings.teamNames[index] ?? ''}
-                    maxLength={60}
-                    placeholder="Случайное"
-                    aria-label={`Название команды ${index + 1}`}
-                    onChange={(event) => setTeamName(index, event.target.value)}
-                    className={NAME_INPUT_CLASS}
-                  />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
+      {/* Полей названий здесь больше нет: команды зовутся случайно, а переименовать их можно на «Результате» */}
+      <p className="mt-5 border-t border-slate-100 pt-4 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+        Названия команд выпадают случайно при распределении; переименовать отдельную команду можно
+        на вкладке «Результат».
+      </p>
     </section>
   )
 }

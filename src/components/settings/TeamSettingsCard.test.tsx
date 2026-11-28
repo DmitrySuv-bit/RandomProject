@@ -82,46 +82,7 @@ describe('TeamSettingsCard — режим размера', () => {
   })
 })
 
-describe('TeamSettingsCard — названия команд', () => {
-  it('блок свёрнут; открывается и показывает по полю на команду', () => {
-    state().setTeamCount(3)
-    render(<TeamSettingsCard />)
-
-    const toggle = screen.getByRole('button', { name: /Названия команд/ })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('textbox', { name: /Название команды/ })).not.toBeInTheDocument()
-
-    fireEvent.click(toggle)
-
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getAllByRole('textbox', { name: /Название команды/ })).toHaveLength(3)
-    expect(screen.getByRole('textbox', { name: 'Название команды 2' })).toHaveAttribute(
-      'placeholder',
-      'Случайное',
-    )
-  })
-
-  it('название сохраняется в настройках и сразу попадает в готовый результат', () => {
-    addPeople(['Иванов', 'Петров'])
-    state().setTeamCount(2)
-    state().setResult({
-      teams: [
-        { id: 't1', name: 'Дикие выдры', memberIds: ['p1'] },
-        { id: 't2', name: 'Огненные капибары', memberIds: ['p2'] },
-      ],
-      createdAt: 0,
-    })
-    render(<TeamSettingsCard />)
-    fireEvent.click(screen.getByRole('button', { name: /Названия команд/ }))
-
-    const first = screen.getByRole('textbox', { name: 'Название команды 1' })
-    fireEvent.change(first, { target: { value: 'Орлы' } })
-
-    expect(state().settings.teamNames).toEqual(['Орлы', ''])
-    expect(state().result?.teams.map((team) => team.name)).toEqual(['Орлы', 'Огненные капибары'])
-    expect(screen.getByRole('button', { name: /задано 1 из 2/ })).toBeInTheDocument()
-  })
-
+describe('TeamSettingsCard — количество команд', () => {
   it('число команд меняется полем и пересчитывает сводку', () => {
     addPeople(['Иванов', 'Петров', 'Сидоров'])
     render(<TeamSettingsCard />)
@@ -140,5 +101,80 @@ describe('TeamSettingsCard — названия команд', () => {
     render(<TeamSettingsCard />)
 
     expect(summary()).toHaveTextContent('Команд больше, чем участников')
+  })
+})
+
+describe('TeamSettingsCard — названия команд', () => {
+  const namesButton = (): HTMLButtonElement =>
+    screen.getByRole('button', { name: 'Изменить названия команд' })
+
+  /** Две команды с готовым результатом — названиям есть что перебрасывать */
+  function withResult(): void {
+    addPeople(['Иванов', 'Петров'])
+    state().setTeamCount(2)
+    state().runDistribution()
+  }
+
+  it('полей названий в настройках больше нет', () => {
+    withResult()
+    render(<TeamSettingsCard />)
+
+    expect(screen.queryByRole('textbox', { name: /Название команды/ })).not.toBeInTheDocument()
+  })
+
+  it('пока нет результата — кнопка выключена, ничего не меняет и объясняет, что делать', () => {
+    addPeople(['Иванов', 'Петров'])
+    const before = state().settings.teamNames
+    render(<TeamSettingsCard />)
+
+    expect(namesButton()).toBeDisabled()
+    expect(namesButton()).toHaveAttribute(
+      'title',
+      'Команды ещё не распределены — нажмите «Распределить» на вкладке «Результат»',
+    )
+
+    fireEvent.click(namesButton())
+
+    expect(state().settings.teamNames).toBe(before)
+  })
+
+  it('«Изменить названия команд» перебрасывает названия в настройках и в готовом результате', () => {
+    withResult()
+    const before = {
+      settings: [...state().settings.teamNames],
+      result: state().result!.teams.map((team) => team.name),
+    }
+    render(<TeamSettingsCard />)
+
+    expect(namesButton()).toBeEnabled()
+    expect(namesButton()).toHaveAttribute(
+      'title',
+      expect.stringContaining('Действие можно отменить'),
+    )
+    fireEvent.click(namesButton())
+
+    const after = state()
+    expect(after.settings.teamNames).not.toEqual(before.settings)
+    expect(after.result!.teams.map((team) => team.name)).not.toEqual(before.result)
+    // команды зовутся одинаково в настройках и на странице результата
+    expect(after.result!.teams.map((team) => team.name)).toEqual(after.settings.teamNames)
+    expect(screen.getByText('Названия команд изменены')).toBeInTheDocument()
+  })
+
+  it('«Изменить названия команд» отменяется — заданные вручную не теряются', () => {
+    withResult()
+    state().setTeamName(0, 'Орлы')
+    const settingsNames = [...state().settings.teamNames]
+    const resultNames = state().result!.teams.map((team) => team.name)
+    render(<TeamSettingsCard />)
+
+    fireEvent.click(namesButton())
+
+    expect(state().settings.teamNames).not.toEqual(settingsNames)
+    fireEvent.click(screen.getByRole('button', { name: 'Отменить' }))
+
+    expect(state().settings.teamNames).toEqual(settingsNames)
+    expect(state().result!.teams.map((team) => team.name)).toEqual(resultNames)
+    expect(screen.queryByText('Названия команд изменены')).not.toBeInTheDocument()
   })
 })

@@ -20,7 +20,8 @@ export function PositionSelect({ value, onChange, id, ariaLabel }: PositionSelec
       value={value}
       aria-label={ariaLabel}
       onChange={(event) => onChange(event.target.value as Position)}
-      className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+      // Фиксированная ширина по самому длинному рангу — селекты ровные во всех строках
+      className="w-72 max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
     >
       {positions.map((position) => (
         <option key={position.id} value={position.id}>

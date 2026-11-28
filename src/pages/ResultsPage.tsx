@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, AlertTriangle, Dices, Download, RefreshCw, Search, X } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Dices, Download, Search, X } from 'lucide-react'
 import {
   DndContext,
   KeyboardSensor,
@@ -26,7 +26,6 @@ import { weightOfPosition } from '@/domain/positions'
 import { useAppStore } from '@/stores/app-store'
 import { useUiStore } from '@/stores/ui-store'
 import { Button } from '@/components/ui/Button'
-import { UndoBanner } from '@/components/ui/UndoBanner'
 import { ReportPanel } from '@/components/results/ReportPanel'
 import { TeamCard } from '@/components/results/TeamCard'
 
@@ -104,8 +103,6 @@ export function ResultsPage() {
   const result = useAppStore((s) => s.result)
   const moveParticipant = useAppStore((s) => s.moveParticipant)
   const renameTeam = useAppStore((s) => s.renameTeam)
-  const generateTeamNames = useAppStore((s) => s.generateTeamNames)
-  const restoreTeamNames = useAppStore((s) => s.restoreTeamNames)
   const setActiveTab = useUiStore((s) => s.setActiveTab)
 
   const issues = useMemo(
@@ -148,13 +145,8 @@ export function ResultsPage() {
   const matchIds = useMemo(() => new Set(matches.map((m) => m.id)), [matches])
 
   const [distributeSpinKey, setDistributeSpinKey] = useState(0)
-  const [namesSpinKey, setNamesSpinKey] = useState(0)
   /** Расчёт идёт (кнопка занята, кубик крутится) */
   const [isDistributing, setIsDistributing] = useState(false)
-  /** Названия до «Изменить названия» — для отмены: среди них могут быть введённые вручную */
-  const [namesUndo, setNamesUndo] = useState<{ teamNames: string[]; resultNames: string[] } | null>(
-    null,
-  )
 
   const handleDistribute = () => {
     if (issues.length > 0 || isDistributing) return
@@ -173,18 +165,6 @@ export function ResultsPage() {
         setIsDistributing(false)
       }
     }, 32)
-  }
-
-  const handleGenerateNames = () => {
-    // стор на момент клика, а не из последней отрисовки: снимок для отмены должен быть точным
-    const current = useAppStore.getState()
-    if (!current.result) return
-    setNamesSpinKey((k) => k + 1)
-    setNamesUndo({
-      teamNames: [...current.settings.teamNames],
-      resultNames: current.result.teams.map((t) => t.name),
-    })
-    generateTeamNames()
   }
 
   const handleExport = () => {
@@ -390,35 +370,12 @@ export function ResultsPage() {
             </div>
           )}
 
-          {namesUndo && (
-            <UndoBanner
-              message="Названия команд изменены"
-              onUndo={() => restoreTeamNames(namesUndo.teamNames, namesUndo.resultNames)}
-              onClose={() => setNamesUndo(null)}
-            />
-          )}
-
           <ReportPanel report={report} teams={result.teams} onRenameTeam={renameTeam} />
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <div className="flex flex-wrap items-center gap-3">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Команды · {result.teams.length}
-              </h3>
-              <Button
-                variant="ghost"
-                onClick={handleGenerateNames}
-                disabled={!result}
-                title="Перегенерировать все названия команд (включая заданные вручную). Действие можно отменить"
-              >
-                <RefreshCw
-                  key={namesSpinKey}
-                  aria-hidden="true"
-                  className={`size-3.5 ${namesSpinKey > 0 ? 'animate-icon-spin' : ''}`}
-                />
-                Изменить названия команд
-              </Button>
-            </div>
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Команды · {result.teams.length}
+            </h3>
             <div className="relative">
               <Search
                 aria-hidden="true"

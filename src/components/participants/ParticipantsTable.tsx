@@ -173,6 +173,8 @@ export function ParticipantsTable() {
                       short={info?.short ?? '?'}
                       title={`${info?.label ?? participant.position}: вес ${weightOfPosition(participant.position, settings)}`}
                       customPositions={settings.customPositions}
+                      // Единая ширина по самому длинному бейджу (иконка + 3 буквы), чтобы колонка «Ранг» была ровной
+                      className="w-14"
                     />
                     <PositionSelect
                       value={participant.position}

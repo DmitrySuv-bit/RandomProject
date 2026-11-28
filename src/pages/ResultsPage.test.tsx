@@ -81,6 +81,10 @@ describe('ResultsPage — распределение', () => {
     for (const name of names) expect(screen.getByRole('heading', { name })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Перераспределить' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Команды · 2' })).toBeInTheDocument()
+    // «Изменить названия команд» живёт в настройках — на «Результате» команды только переименуют по одной
+    expect(
+      screen.queryByRole('button', { name: 'Изменить названия команд' }),
+    ).not.toBeInTheDocument()
   })
 
   it('пока идёт расчёт, кнопка занята: повторный клик ничего не запускает', async () => {
@@ -157,22 +161,6 @@ describe('ResultsPage — ручные переносы', () => {
     expect(warning).toHaveTextContent('(3)')
     expect(screen.getByTitle(/Меньше минимума: в команде должно быть ровно 2/)).toBeInTheDocument()
     expect(screen.getByTitle(/Больше максимума: в команде должно быть ровно 2/)).toBeInTheDocument()
-  })
-
-  it('«Изменить названия команд» отменяется — заданные вручную не теряются', async () => {
-    await twoEvenTeams()
-    state().setTeamName(0, 'Орлы')
-    const settingsNames = [...state().settings.teamNames]
-    const resultNames = result().teams.map((team) => team.name)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Изменить названия команд' }))
-
-    expect(state().settings.teamNames).not.toEqual(settingsNames)
-    fireEvent.click(screen.getByRole('button', { name: 'Отменить' }))
-
-    expect(state().settings.teamNames).toEqual(settingsNames)
-    expect(result().teams.map((team) => team.name)).toEqual(resultNames)
-    expect(screen.queryByText('Названия команд изменены')).not.toBeInTheDocument()
   })
 
   it('поиск подсвечивает совпадения в карточках и считает их', async () => {
