@@ -79,17 +79,17 @@ export function ReportPanel({ report, teams, onRenameTeam }: ReportPanelProps) {
           {/* table-fixed: ширины колонок не зависят от содержимого — редактирование не двигает таблицу */}
           <table className="mt-3 w-full table-fixed text-sm">
             <thead>
-              <tr className="text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                <th scope="col" className="w-[45%] pb-1.5 font-medium">
+              <tr className="border-b border-slate-200 bg-slate-50 text-left text-[11px] uppercase tracking-wider text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
+                <th scope="col" className="w-[45%] px-2 py-1.5 font-semibold">
                   Команда
                 </th>
-                <th scope="col" className="pb-1.5 font-medium">
+                <th scope="col" className="px-2 py-1.5 font-semibold">
                   Люди
                 </th>
-                <th scope="col" className="pb-1.5 font-medium">
+                <th scope="col" className="px-2 py-1.5 font-semibold">
                   Σ вес
                 </th>
-                <th scope="col" className="pb-1.5 font-medium">
+                <th scope="col" className="px-2 py-1.5 font-semibold">
                   ⌀ вес
                 </th>
               </tr>
@@ -100,7 +100,7 @@ export function ReportPanel({ report, teams, onRenameTeam }: ReportPanelProps) {
                   key={balance.teamId}
                   className="border-t border-slate-100 dark:border-slate-800"
                 >
-                  <td className="py-1.5 pr-2 font-medium">
+                  <td className="py-1.5 pl-2 pr-2 font-medium">
                     <span className="flex items-center gap-1.5">
                       {indexOf(balance.teamId) >= 0 && (
                         <TeamBadge
@@ -119,10 +119,24 @@ export function ReportPanel({ report, teams, onRenameTeam }: ReportPanelProps) {
                       />
                     </span>
                   </td>
-                  <td className="py-1.5 pr-2">{balance.count}</td>
-                  <td className="py-1.5 pr-2">{balance.totalWeight}</td>
-                  <td className="py-1.5">
-                    {balance.count > 0 ? Math.round(balance.avgWeight * 10) / 10 : '—'}
+                  <td className="px-2 py-1.5">
+                    <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                      {balance.count}
+                    </span>
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-indigo-50 px-1.5 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+                      {balance.totalWeight}
+                    </span>
+                  </td>
+                  <td className="px-2 py-1.5">
+                    {balance.count > 0 ? (
+                      <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                        {Math.round(balance.avgWeight * 10) / 10}
+                      </span>
+                    ) : (
+                      '—'
+                    )}
                   </td>
                 </tr>
               ))}
