@@ -425,11 +425,7 @@ export function ResultsPage() {
             <div
               ref={gridRef}
               className={`grid gap-4 ${
-                result.teams.length === 1
-                  ? 'grid-cols-1'
-                  : result.teams.length === 2
-                    ? 'sm:grid-cols-2'
-                    : 'sm:grid-cols-2 xl:grid-cols-3'
+                result.teams.length === 1 ? 'grid-cols-1' : 'sm:grid-cols-2'
               }`}
             >
               {result.teams.map((team, index) => (
