@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware'
 import { FALLBACK_POSITION, parseParticipantsCsv } from '@/domain/csv'
 import { uid } from '@/domain/id'
 import { generateNickname } from '@/domain/nicknames'
-import { positionsOfRule } from '@/domain/rules'
+import { countPositionUsage, positionsOfRule } from '@/domain/rules'
 import {
   DEFAULT_WEIGHTS,
   GOD_POSITION_ID,
@@ -26,7 +26,9 @@ import type {
   RulePriority,
   Settings,
   SizingMode,
+  TeamsSnapshot,
 } from '@/domain/types'
+import { distribute } from '@/distribution/distribute'
 
 export const DEFAULT_SETTINGS: Settings = {
   teamCount: 2,
@@ -65,7 +67,8 @@ export interface CsvImportSummary {
 interface AppState {
   participants: Participant[]
   settings: Settings
-  result: DistributionResult | null
+  /** Составы команд последнего распределения (отчёт не хранится — интерфейс считает его сам) */
+  result: TeamsSnapshot | null
 
   /* Участники */
   /** Добавляет участника, возвращает id (или undefined для пустого имени) */
@@ -95,6 +98,8 @@ interface AppState {
   regenerateNickname: (id: string) => void
   /** Новые прозвища для всех участников сразу */
   regenerateAllNicknames: () => void
+  /** Отмена «Обновить все прозвища»: возвращает прозвища из снимка списка */
+  restoreNicknames: (snapshot: readonly Pick<Participant, 'id' | 'nickname'>[]) => void
 
   /* Настройки */
   setTeamCount: (count: number) => void
@@ -102,6 +107,8 @@ interface AppState {
   setTeamName: (index: number, name: string) => void
   /** Перегенерирует названия всех команд (кастомные тоже заменяются) */
   generateTeamNames: () => void
+  /** Отмена «Изменить названия команд»: прежние названия возвращаются в настройки и результат */
+  restoreTeamNames: (teamNames: readonly string[], resultNames: readonly string[]) => void
   setSizingMode: (mode: SizingMode) => void
   setSizeLimits: (min: number, max: number) => void
   setWeight: (position: BuiltinPosition, weight: number) => void
@@ -125,7 +132,14 @@ interface AppState {
   setRulePriority: (id: string, priority: RulePriority) => void
 
   /* Результат распределения */
-  setResult: (result: DistributionResult) => void
+  setResult: (result: TeamsSnapshot) => void
+  /**
+   * Распределяет участников по текущим настройкам и сохраняет результат.
+   * Случайные названия команд запоминаются в настройках — так закрепление
+   * и список правил называют команды так же, как страница результата.
+   * Бросает ошибку на невалидном входе (сначала вызовите validateDistributionInput).
+   */
+  runDistribution: () => DistributionResult
   clearResult: () => void
   /**
    * Ручной перенос участника в команду `toTeamId` на позицию `toIndex`
@@ -181,16 +195,50 @@ function withTextField<K extends 'fullName' | 'nickname'>(
   return participants.map((p) => (p.id === id ? { ...p, [field]: next } : p))
 }
 
-/** Используется ли ранг участниками или правилами */
+/**
+ * Используется ли ранг участниками или правилами. Считается той же функцией,
+ * что показывает занятость в карточке весов, — кнопка удаления не бывает
+ * активной для ранга, который стор откажется удалять.
+ */
 function isPositionUsed(state: Pick<AppState, 'participants' | 'settings'>, id: Position): boolean {
-  const usedByParticipants = state.participants.some((p) => p.position === id)
-  const usedByRules = state.settings.rules.some((rule) => {
-    if (rule.type === 'level-cap' || rule.type === 'level-min') return positionsOfRule(rule).includes(id)
-    return (
-      (rule.type === 'mentor' && (rule.juniorPosition === id || rule.mentorPosition === id)) 
-    )
-  })
-  return usedByParticipants || usedByRules
+  return countPositionUsage(state.participants, state.settings.rules, id) > 0
+}
+
+/** Результат без отчёта: интерфейс пересчитывает отчёт после каждого переноса, хранить его незачем */
+function toSnapshot(result: DistributionResult): TeamsSnapshot {
+  return {
+    teams: result.teams,
+    createdAt: result.createdAt,
+    sourceSignature: result.sourceSignature,
+  }
+}
+
+/**
+ * Новые названия всех команд (по индексу): в настройки и в готовый результат.
+ * `resultNames` — как команды результата назывались раньше (для отмены);
+ * без него берутся те же названия, что уходят в настройки.
+ * Пустое название оставляет команде результата её нынешнее имя.
+ */
+function withTeamNames(
+  state: Pick<AppState, 'settings' | 'result'>,
+  after: readonly string[],
+  resultNames?: readonly string[],
+): Partial<Pick<AppState, 'settings' | 'result'>> {
+  const settings = {
+    ...state.settings,
+    teamNames: normalizeTeamNames(after, Math.max(state.settings.teamCount, after.length)),
+  }
+  if (!state.result) return { settings }
+  return {
+    settings,
+    result: {
+      ...state.result,
+      teams: state.result.teams.map((team, i) => {
+        const name = (resultNames ?? after)[i]
+        return name ? { ...team, name } : team
+      }),
+    },
+  }
 }
 
 /** Ссылается ли правило на участника */
@@ -219,13 +267,11 @@ function collectNicknames(state: Pick<AppState, 'participants'>, excludeId?: str
 }
 
 /** Название команды по умолчанию: кастомное или сгенерированное «Дикие выдры» */
-function defaultTeamName(
-  state: Pick<AppState, 'result'>,
-  index: number,
-  custom: string,
-): string {
+function defaultTeamName(state: Pick<AppState, 'result'>, index: number, custom: string): string {
   const trimmed = custom.trim()
-  return trimmed || generateTeamName(resultTeamNames(state, index)) || teamDisplayName(trimmed, index)
+  return (
+    trimmed || generateTeamName(resultTeamNames(state, index)) || teamDisplayName(trimmed, index)
+  )
 }
 
 /** Занятые названия команд результата (можно исключить одну по индексу) */
@@ -295,6 +341,9 @@ function isDuplicateRule(rules: readonly Rule[], input: RuleInput): boolean {
   })
 }
 
+/** Ключ сохранения в localStorage; сброс данных по нему делает и граница ошибки */
+export const STORAGE_KEY = 'random-team-data'
+
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
@@ -344,14 +393,16 @@ export const useAppStore = create<AppState>()(
           removedBuiltinPositions: settings.removedBuiltinPositions,
           fallbackPosition: resolvePositions(settings)[0]?.id ?? GOD_POSITION_ID,
         })
-        let parsed = parseParticipantsCsv(text, state.settings.customPositions, parseOptions(state.settings))
+        let parsed = parseParticipantsCsv(
+          text,
+          state.settings.customPositions,
+          parseOptions(state.settings),
+        )
         const createdRanks: string[] = []
         if (parsed.unrecognizedRanks.length > 0) {
           // Нераспознанные ранги — пользовательские: вес из файла,
           // а без колонки «Вес» — вес дефолтного ранга (Программист)
-          const fallbackWeight = isPosition(FALLBACK_POSITION)
-            ? state.settings.weights[FALLBACK_POSITION]
-            : DEFAULT_WEIGHTS['programmer']
+          const fallbackWeight = state.settings.weights[FALLBACK_POSITION]
           for (const rank of parsed.unrecognizedRanks) {
             if (get().addCustomPosition(rank.label, rank.weight ?? fallbackWeight)) {
               createdRanks.push(rank.label)
@@ -359,7 +410,11 @@ export const useAppStore = create<AppState>()(
           }
           // Разбираем файл заново — участники получают созданные ранги, а не дефолт
           const nextSettings = get().settings
-          parsed = parseParticipantsCsv(text, nextSettings.customPositions, parseOptions(nextSettings))
+          parsed = parseParticipantsCsv(
+            text,
+            nextSettings.customPositions,
+            parseOptions(nextSettings),
+          )
         }
         const added = get().addParticipants(parsed.rows)
         return { added, createdRanks, skipped: parsed.skippedLines }
@@ -404,7 +459,9 @@ export const useAppStore = create<AppState>()(
         set((state) => {
           if (state.participants.every((p) => p.included === included)) return state
           return {
-            participants: state.participants.map((p) => (p.included === included ? p : { ...p, included })),
+            participants: state.participants.map((p) =>
+              p.included === included ? p : { ...p, included },
+            ),
           }
         })
       },
@@ -445,6 +502,22 @@ export const useAppStore = create<AppState>()(
             return { ...p, nickname }
           })
           return { participants }
+        })
+      },
+
+      restoreNicknames: (snapshot) => {
+        const previous = new Map(snapshot.map((p) => [p.id, p.nickname] as const))
+        set((state) => {
+          const changed = state.participants.some(
+            (p) => previous.has(p.id) && previous.get(p.id) !== p.nickname,
+          )
+          if (!changed) return state
+          return {
+            participants: state.participants.map((p) => {
+              const nickname = previous.get(p.id)
+              return nickname !== undefined && nickname !== p.nickname ? { ...p, nickname } : p
+            }),
+          }
         })
       },
 
@@ -493,20 +566,12 @@ export const useAppStore = create<AppState>()(
             if (generated) used.add(generated)
             after.push(generated)
           }
-          return {
-            settings: { ...state.settings, teamNames: after },
-            result: state.result
-              ? {
-                  ...state.result,
-                  teams: state.result.teams.map((team, i) => {
-                    const next = after[i]
-                    return next ? { ...team, name: next } : team
-                  }),
-                }
-              : state.result,
-          }
+          return withTeamNames(state, after)
         })
       },
+
+      restoreTeamNames: (teamNames, resultNames) =>
+        set((state) => withTeamNames(state, teamNames, resultNames)),
 
       setSizingMode: (mode) => {
         set((state) => ({ settings: { ...state.settings, sizingMode: mode } }))
@@ -535,7 +600,10 @@ export const useAppStore = create<AppState>()(
         set((current) => ({
           settings: {
             ...current.settings,
-            removedBuiltinPositions: [...(current.settings.removedBuiltinPositions ?? []), position],
+            removedBuiltinPositions: [
+              ...(current.settings.removedBuiltinPositions ?? []),
+              position,
+            ],
           },
         }))
         return true
@@ -561,7 +629,10 @@ export const useAppStore = create<AppState>()(
           weight: clamp(weight, WEIGHT_LIMITS),
         }
         set((state) => ({
-          settings: { ...state.settings, customPositions: [...state.settings.customPositions, position] },
+          settings: {
+            ...state.settings,
+            customPositions: [...state.settings.customPositions, position],
+          },
         }))
         return position.id
       },
@@ -598,7 +669,10 @@ export const useAppStore = create<AppState>()(
             break
           case 'group-together':
           case 'group-separate':
-            if (input.memberIds.length < 2 || new Set(input.memberIds).size !== input.memberIds.length) {
+            if (
+              input.memberIds.length < 2 ||
+              new Set(input.memberIds).size !== input.memberIds.length
+            ) {
               return undefined
             }
             break
@@ -643,12 +717,24 @@ export const useAppStore = create<AppState>()(
         set((state) => ({
           settings: {
             ...state.settings,
-            rules: state.settings.rules.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)),
+            rules: state.settings.rules.map((r) =>
+              r.id === id ? { ...r, enabled: !r.enabled } : r,
+            ),
           },
         }))
       },
 
       setResult: (result) => set({ result }),
+      runDistribution: () => {
+        const { participants, settings } = get()
+        const next = distribute(participants, settings)
+        set((state) => ({
+          result: toSnapshot(next),
+          // выпавшие названия запоминаются — команды зовут одинаково везде
+          settings: { ...state.settings, teamNames: next.teams.map((team) => team.name) },
+        }))
+        return next
+      },
       clearResult: () => set({ result: null }),
 
       moveParticipant: (participantId, toTeamId, toIndex = Infinity) => {
@@ -703,7 +789,9 @@ export const useAppStore = create<AppState>()(
             result: {
               ...state.result,
               teams: state.result.teams.map((team) =>
-                team.id === teamId ? { ...team, name: defaultTeamName(state, index, trimmed) } : team,
+                team.id === teamId
+                  ? { ...team, name: defaultTeamName(state, index, trimmed) }
+                  : team,
               ),
             },
           }
@@ -718,13 +806,15 @@ export const useAppStore = create<AppState>()(
         }),
     }),
     {
-      name: 'random-team-data',
+      name: STORAGE_KEY,
       version: 1,
       /** Старые сохранённые настройки могут не знать о новых полях (teamNames) —
        *  сливаем их с дефолтами, а не заменяем целиком */
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<AppState>
-        const savedWeights = (saved.settings?.weights ?? {}) as Partial<Record<BuiltinPosition, number>>
+        const savedWeights = (saved.settings?.weights ?? {}) as Partial<
+          Record<BuiltinPosition, number>
+        >
         const weights = { ...current.settings.weights }
         for (const key of Object.keys(weights) as BuiltinPosition[]) {
           if (typeof savedWeights[key] === 'number') weights[key] = savedWeights[key]!
@@ -738,6 +828,8 @@ export const useAppStore = create<AppState>()(
         return {
           ...current,
           ...saved,
+          // в старых сохранениях результат лежал вместе с отчётом — берём только составы
+          result: saved.result ? toSnapshot(saved.result as DistributionResult) : null,
           // участники из сохранений до появления галочки участия — все участвовали
           participants: (saved.participants ?? current.participants).map((p) =>
             withIncludedFlag(p as LegacyParticipant),

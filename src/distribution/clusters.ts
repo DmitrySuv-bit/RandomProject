@@ -38,8 +38,16 @@ export interface ClusteringOutcome {
 }
 
 /**
- * Кластеризация правил «вместе» (union-find) с разбором заведомо
- * невыполнимых правил: best effort — остальное дорешает оптимизация.
+ * Кластеризация правил «вместе» (union-find) с разбором конфликтов.
+ * Приоритеты соблюдаются уже здесь, а не только в оптимизаторе:
+ *   - строгие «вместе» связывают участников неразрывно;
+ *   - желательное «вместе» связывает, только если не мешает строгим правилам
+ *     («раздельно», лимиту ранга, закреплению за другой командой) и размеру команды, —
+ *     иначе помечается невыполнимым с причиной;
+ *   - «раздельно», лимит и закрепление, несовместимые с уже связанной группой,
+ *     помечаются невыполнимыми; в споре двух закреплений уступает желательное.
+ * Строгая группа больше команды остаётся целой — строгое правило важнее размера.
+ * Остальное дорешает оптимизация (best effort).
  */
 export function buildClusters(
   participants: readonly Participant[],
@@ -76,7 +84,14 @@ export function buildClusters(
   const positionOf = new Map(participants.map((p) => [p.id, p.position]))
   const weightOf = new Map(participants.map((p) => [p.id, weightOfPosition(p.position, settings)]))
 
-  /* Union-find по всем правилам «вместе» */
+  const togetherAll: ReadonlyArray<TogetherRule | GroupTogetherRule> = [
+    ...togetherRules,
+    ...groupTogetherRules,
+  ]
+  const membersOf = (rule: TogetherRule | GroupTogetherRule): readonly string[] =>
+    rule.type === 'together' ? [rule.a, rule.b] : rule.memberIds
+
+  /* Union-find по правилам «вместе» */
   const parent = new Map<string, string>()
   const find = (id: string): string => {
     let root = parent.get(id) ?? id
@@ -90,95 +105,141 @@ export function buildClusters(
     const rb = find(b)
     if (ra !== rb) parent.set(ra, rb)
   }
-  for (const rule of togetherRules) union(rule.a, rule.b)
-  for (const rule of groupTogetherRules) {
-    for (let i = 1; i < rule.memberIds.length; i++) union(rule.memberIds[0]!, rule.memberIds[i]!)
+  /** Состав группы с корнем `root` — в порядке списка участников */
+  const groupMembers = (): Map<string, string[]> => {
+    const byRoot = new Map<string, string[]>()
+    for (const participant of participants) {
+      const root = find(participant.id)
+      const group = byRoot.get(root) ?? []
+      group.push(participant.id)
+      byRoot.set(root, group)
+    }
+    return byRoot
   }
-
-  /* Группы участников */
-  const groups = new Map<string, string[]>()
-  for (const participant of participants) {
-    const root = find(participant.id)
-    const group = groups.get(root) ?? []
-    group.push(participant.id)
-    groups.set(root, group)
-  }
+  /** Состав группы, в которой стоит `id`, по текущим связям */
+  const groupOf = (id: string): string[] => groupMembers().get(find(id)) ?? []
 
   const impossibleRules = new Map<string, string>()
-  const brokenGroupRoots = new Set<string>()
 
-  const togetherAll: ReadonlyArray<TogetherRule | GroupTogetherRule> = [
-    ...togetherRules,
-    ...groupTogetherRules,
+  /* 1. Строгие «вместе» связывают неразрывно */
+  for (const rule of togetherAll) {
+    if (isSoftRule(rule)) continue
+    const ids = membersOf(rule)
+    for (let i = 1; i < ids.length; i++) union(ids[0]!, ids[i]!)
+  }
+
+  /* 2. Желательные «вместе» — по одному и только без конфликта со строгими
+   *    правилами и размером команды; конфликтующее уступает и помечается причиной */
+  const strictSeparateGroups: ReadonlyArray<readonly string[]> = [
+    ...separateRules.filter((rule) => !isSoftRule(rule)).map((rule) => [rule.a, rule.b]),
+    ...groupSeparateRules.filter((rule) => !isSoftRule(rule)).map((rule) => rule.memberIds),
   ]
-  const membersOf = (rule: TogetherRule | GroupTogetherRule): readonly string[] =>
-    rule.type === 'together' ? [rule.a, rule.b] : rule.memberIds
-  /** Правила «вместе», проходящие через группу с корнем `root` */
-  const rulesInGroup = (root: string): ReadonlyArray<TogetherRule | GroupTogetherRule> =>
-    togetherAll.filter((rule) => membersOf(rule).some((id) => find(id) === root))
-  /**
-   * Связана ли группа только желательными правилами «вместе». Строгому правилу
-   * уступает даже лимит размера команды, поэтому такую группу не разбиваем.
-   */
-  const isBoundBySoftRulesOnly = (root: string): boolean => {
-    const inGroup = rulesInGroup(root)
-    return inGroup.length > 0 && inGroup.every(isSoftRule)
+  const strictCaps = caps.filter((rule) => !isSoftRule(rule))
+  const pinOf = new Map<string, { teamIndex: number; soft: boolean }>()
+  for (const rule of pins)
+    pinOf.set(rule.participantId, { teamIndex: rule.teamIndex, soft: isSoftRule(rule) })
+
+  /** Почему желательная связь не может связать группу `merged`; null — препятствий нет */
+  const softTogetherConflict = (merged: readonly string[]): string | null => {
+    if (merged.length > maxUnitSize) {
+      return `связанная группа из ${merged.length} человек не помещается в команду (максимум ${maxUnitSize})`
+    }
+
+    const members = new Set(merged)
+    for (const ids of strictSeparateGroups) {
+      if (ids.filter((id) => members.has(id)).length >= 2) {
+        return 'противоречит строгому правилу «раздельно»'
+      }
+    }
+
+    const positionCounts = new Map<Position, number>()
+    for (const id of merged) {
+      const position = positionOf.get(id)
+      if (position !== undefined)
+        positionCounts.set(position, (positionCounts.get(position) ?? 0) + 1)
+    }
+    for (const cap of strictCaps) {
+      const count = positionsOfRule(cap).reduce(
+        (sum, position) => sum + (positionCounts.get(position) ?? 0),
+        0,
+      )
+      if (count > cap.maxPerTeam) return 'противоречит строгому лимиту ранга'
+    }
+
+    const pinned = merged.filter((id) => pinOf.has(id))
+    const pinTeams = new Set(pinned.map((id) => pinOf.get(id)!.teamIndex))
+    if (pinTeams.size > 1 && pinned.some((id) => !pinOf.get(id)!.soft)) {
+      return 'противоречит строгому закреплению за другой командой'
+    }
+    return null
   }
 
-  /* Слишком большие группы. Строгое правило «вместе» важнее лимита размера команды:
-   * такая группа остаётся целиком, даже если команда станет больше лимита. Группу,
-   * связанную только желательными правилами, разбиваем — размер команд важнее «желательно». */
-  for (const [root, ids] of groups) {
-    if (ids.length > maxUnitSize && isBoundBySoftRulesOnly(root)) {
-      brokenGroupRoots.add(root)
-      const reason = `связанная группа из ${ids.length} человек не помещается в команду (максимум ${maxUnitSize})`
-      for (const rule of rulesInGroup(root)) impossibleRules.set(rule.id, reason)
+  for (const rule of togetherAll) {
+    if (!isSoftRule(rule)) continue
+    const ids = membersOf(rule)
+    const merged = new Set(ids.flatMap(groupOf))
+    const conflict = softTogetherConflict([...merged])
+    if (conflict) {
+      impossibleRules.set(rule.id, conflict)
+      continue
     }
+    for (let i = 1; i < ids.length; i++) union(ids[0]!, ids[i]!)
   }
+
+  /* 3. Правила, несовместимые с получившимися группами, заведомо невыполнимы */
 
   /* «Раздельно» внутри одной группы — противоречит «вместе» */
   for (const rule of separateRules) {
-    if (find(rule.a) === find(rule.b) && !brokenGroupRoots.has(find(rule.a))) {
+    if (find(rule.a) === find(rule.b)) {
       impossibleRules.set(rule.id, 'участники объединены правилами «вместе»')
     }
   }
   for (const rule of groupSeparateRules) {
     const roots = rule.memberIds.map((id) => find(id))
-    const hasDuplicate = new Set(roots).size < roots.length
-    const broken = roots.some((root) => brokenGroupRoots.has(root))
-    if (hasDuplicate && !broken) {
+    if (new Set(roots).size < roots.length) {
       impossibleRules.set(rule.id, 'участники объединены правилами «вместе»')
     }
   }
 
-  /* Лимит/минимум ранга уже нарушен внутри группы */
+  /* Лимит ранга уже нарушен внутри группы */
+  const groups = groupMembers()
   for (const rule of caps) {
     const positions = new Set(positionsOfRule(rule))
     const messages: string[] = []
-    for (const [root, ids] of groups) {
-      if (brokenGroupRoots.has(root)) continue
+    for (const ids of groups.values()) {
       const count = ids.filter((id) => positions.has(positionOf.get(id) as Position)).length
       if (count > rule.maxPerTeam) {
-        messages.push(`в связанной группе уже ${count} участников этого ранга (лимит ${rule.maxPerTeam})`)
+        messages.push(
+          `в связанной группе уже ${count} участников этого ранга (лимит ${rule.maxPerTeam})`,
+        )
       }
     }
     if (messages.length > 0) impossibleRules.set(rule.id, messages.join('; '))
   }
 
-  /* Закрепление: два закрепления в разные команды внутри одной группы «вместе» — конфликт */
-  const pinOf = new Map<string, PinRule>()
+  /* Закрепление: в одной группе все закрепления ведут в одну команду; при споре уступает желательное */
+  const pinOfRoot = new Map<string, PinRule>()
+  const PIN_CONFLICT = 'участник закреплён за другой командой через правило «вместе»'
   for (const rule of pins) {
     if (!present.has(rule.participantId)) continue
-    const existing = pinOf.get(find(rule.participantId))
-    if (existing && existing.teamIndex !== rule.teamIndex) {
-      impossibleRules.set(rule.id, 'участник закреплён за другой командой через правило «вместе»')
+    const root = find(rule.participantId)
+    const existing = pinOfRoot.get(root)
+    if (!existing) {
+      pinOfRoot.set(root, rule)
+    } else if (existing.teamIndex !== rule.teamIndex) {
+      if (isSoftRule(existing) && !isSoftRule(rule)) {
+        // строгому закреплению уступает даже сосед по группе: жертвуем менее приоритетным
+        impossibleRules.set(existing.id, PIN_CONFLICT)
+        pinOfRoot.set(root, rule)
+      } else {
+        impossibleRules.set(rule.id, PIN_CONFLICT)
+      }
     }
-    pinOf.set(find(rule.participantId), rule)
   }
 
-  /* Юниты: неразбитые группы целиком, разбитые — по одиночке */
+  /* Юниты: каждая группа целиком */
   const units: Unit[] = []
-  const makeUnit = (memberIds: string[]): Unit => {
+  const makeUnit = (memberIds: readonly string[]): Unit => {
     const positionCounts = new Map<Position, number>()
     let weight = 0
     for (const id of memberIds) {
@@ -190,14 +251,7 @@ export function buildClusters(
     }
     return { memberIds: [...memberIds], weight, size: memberIds.length, positionCounts }
   }
-
-  for (const [root, ids] of groups) {
-    if (brokenGroupRoots.has(root)) {
-      for (const id of ids) units.push(makeUnit([id]))
-    } else {
-      units.push(makeUnit(ids))
-    }
-  }
+  for (const ids of groups.values()) units.push(makeUnit(ids))
 
   const isPossible = (rule: Rule): boolean => !impossibleRules.has(rule.id)
   const softRuleIds = new Set(activeRules.filter(isSoftRule).map((rule) => rule.id))
@@ -225,11 +279,14 @@ export function buildClusters(
       positions: positionsOfRule(r),
       minPerTeam: r.minPerTeam,
     })),
-    pins: pins.filter(isPossible).filter((r) => present.has(r.participantId)).map((r) => ({
-      ruleId: r.id,
-      participantId: r.participantId,
-      teamIndex: r.teamIndex,
-    })),
+    pins: pins
+      .filter(isPossible)
+      .filter((r) => present.has(r.participantId))
+      .map((r) => ({
+        ruleId: r.id,
+        participantId: r.participantId,
+        teamIndex: r.teamIndex,
+      })),
     mentors: mentors.filter(isPossible).map((r) => ({
       ruleId: r.id,
       junior: r.juniorPosition,

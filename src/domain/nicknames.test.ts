@@ -25,9 +25,9 @@ describe('combineNickname', () => {
     const wild: Adjective = { m: 'Дикий', f: 'Дикая' }
     expect(combineNickname(wild, { word: 'утка', gender: 'f' })).toBe('Дикая утка')
     expect(combineNickname(wild, { word: 'медведь', gender: 'm' })).toBe('Дикий медведь')
-    expect(combineNickname({ m: 'Задумчивый', f: 'Задумчивая' }, { word: 'енот', gender: 'm' })).toBe(
-      'Задумчивый енот',
-    )
+    expect(
+      combineNickname({ m: 'Задумчивый', f: 'Задумчивая' }, { word: 'енот', gender: 'm' }),
+    ).toBe('Задумчивый енот')
   })
 })
 

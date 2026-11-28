@@ -34,12 +34,17 @@ export function AddParticipantForm() {
     >
       <input
         value={fullName}
+        maxLength={100}
         onChange={(event) => setFullName(event.target.value)}
         placeholder="ФИО, например Иванов Иван"
         aria-label="ФИО участника"
-        className="min-w-0 flex-1 basis-64 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        className="min-w-0 flex-1 basis-64 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400"
       />
-      <PositionSelect value={selectedPosition} onChange={setPosition} />
+      <PositionSelect
+        value={selectedPosition}
+        onChange={setPosition}
+        ariaLabel="Ранг нового участника"
+      />
       <Button variant="primary" type="submit" disabled={!fullName.trim()}>
         <UserPlus className="size-4" aria-hidden="true" />
         Добавить

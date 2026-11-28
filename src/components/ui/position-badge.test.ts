@@ -15,12 +15,7 @@ describe('positionBadgeClass', () => {
   })
 
   it('разные кастомные ранги получают разные цвета из палитры', () => {
-    const customPositions = [
-      { id: 'c1' },
-      { id: 'c2' },
-      { id: 'c3' },
-      { id: 'c4' },
-    ]
+    const customPositions = [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'c4' }]
     const colors = customPositions.map((p) => positionBadgeClass(p.id, customPositions))
     expect(new Set(colors).size).toBe(4)
   })

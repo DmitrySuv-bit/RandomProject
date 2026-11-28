@@ -2,7 +2,7 @@ import { isPosition, type BuiltinPosition, type CustomPosition, type Position } 
 import type { ParticipantInput } from './types'
 
 /** Ранг по умолчанию, если в CSV он не указан или не распознан */
-export const FALLBACK_POSITION: Position = 'programmer'
+export const FALLBACK_POSITION: BuiltinPosition = 'programmer'
 
 export interface CsvParseOptions {
   removedBuiltinPositions?: readonly BuiltinPosition[]
@@ -14,8 +14,32 @@ function normalizeLabel(raw: string): string {
   return raw.toLowerCase().replace(/ё/g, 'е').trim()
 }
 
+/** Значения ячейки «Участвует», означающие «да» (пустая ячейка — тоже «да») */
+const YES_VALUES: ReadonlySet<string> = new Set(['да', 'yes', 'true', '1', '+'])
+
+/** Как экспорт пишет флаг участия в колонку «Участвует» */
+export function csvIncludedValue(included: boolean): string {
+  return included ? 'да' : 'нет'
+}
+
+/**
+ * Читает байты CSV-файла в текст. Файл ждём в UTF-8; если это не UTF-8 —
+ * читаем в Windows-1251: Excel в русской локали сохраняет «CSV» именно в ней,
+ * а чтение «как UTF-8» превращает кириллицу в кракозябры.
+ */
+export function decodeCsvBytes(bytes: ArrayBuffer | Uint8Array): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return new TextDecoder('windows-1251').decode(bytes)
+  }
+}
+
 /** Точное совпадение с названием пользовательского ранга (без учёта регистра) */
-function matchCustomPosition(raw: string, customPositions: readonly CustomPosition[]): Position | null {
+function matchCustomPosition(
+  raw: string,
+  customPositions: readonly CustomPosition[],
+): Position | null {
   const normalized = normalizeLabel(raw)
   if (!normalized) return null
   const match = customPositions.find(
@@ -115,16 +139,25 @@ interface ColumnIndexes {
   position: number
   nickname: number | null
   weight: number | null
+  /** Колонка «Участвует» (да/нет) — есть в резервной копии списка участников */
+  included: number | null
 }
 
 /** Колонки по умолчанию (файл без заголовка): «ФИО;Ранг» */
-const DEFAULT_COLUMNS: ColumnIndexes = { name: 0, position: 1, nickname: null, weight: null }
+const DEFAULT_COLUMNS: ColumnIndexes = {
+  name: 0,
+  position: 1,
+  nickname: null,
+  weight: null,
+  included: null,
+}
 
 /**
  * Разбирает строку заголовка на номера колонок по названиям: «ФИО»,
- * «Ранг» (или старый «Должность»), «Прозвище», «Вес». Так понимается и формат
- * собственного экспорта «Команда;ФИО;Ранг;Прозвище;Вес» (вес — для создания
- * новых рангов), колонка «Команда» игнорируется.
+ * «Ранг» (или старый «Должность»), «Прозвище», «Вес», «Участвует». Так понимается
+ * и формат собственного экспорта «Команда;ФИО;Ранг;Прозвище;Вес» (вес — для
+ * создания новых рангов), колонка «Команда» игнорируется, а резервная копия
+ * списка участников приносит ещё и флаг участия.
  * null — строка не похожа на заголовок.
  */
 function columnsFromHeader(cells: string[]): ColumnIndexes | null {
@@ -136,11 +169,13 @@ function columnsFromHeader(cells: string[]): ColumnIndexes | null {
   if (name === -1 && position === -1) return null
   const nickname = normalized.findIndex((cell) => cell.startsWith('прозвищ'))
   const weight = normalized.findIndex((cell) => cell.startsWith('вес'))
+  const included = normalized.findIndex((cell) => cell.startsWith('участв'))
   return {
     name: name === -1 ? DEFAULT_COLUMNS.name : name,
     position: position === -1 ? DEFAULT_COLUMNS.position : position,
     nickname: nickname === -1 ? null : nickname,
     weight: weight === -1 ? null : weight,
+    included: included === -1 ? null : included,
   }
 }
 
@@ -207,14 +242,21 @@ export function parseParticipantsCsv(
         (rank) => normalizeLabel(rank.label) === normalizeLabel(positionRaw),
       )
       if (isNew) {
-        const weightRaw = cols.weight !== null ? cells[cols.weight] ?? '' : ''
+        const weightRaw = cols.weight !== null ? (cells[cols.weight] ?? '') : ''
         result.unrecognizedRanks.push({ label: positionRaw, weight: parseWeightValue(weightRaw) })
       }
     }
     const position = recognized ?? fallbackPosition
 
-    const nickname = (cols.nickname !== null ? cells[cols.nickname] ?? '' : '').trim()
-    result.rows.push(nickname ? { fullName, position, nickname } : { fullName, position })
+    const nickname = (cols.nickname !== null ? (cells[cols.nickname] ?? '') : '').trim()
+    const row: ParticipantInput = { fullName, position }
+    if (nickname) row.nickname = nickname
+    // Флаг участия восстанавливается только из файла с колонкой «Участвует» (резервная копия)
+    if (cols.included !== null) {
+      const value = (cells[cols.included] ?? '').trim().toLowerCase()
+      row.included = value === '' || YES_VALUES.has(value)
+    }
+    result.rows.push(row)
   }
 
   return result

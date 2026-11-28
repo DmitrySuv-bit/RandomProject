@@ -23,7 +23,10 @@ export function verticalCenter(rect: VerticalBounds | null | undefined): number 
  * Встанет ли перенесённая карточка после цели: её центр ниже середины цели
  * (выше или на одном уровне — до неё).
  */
-export function landsAfter(draggedCenterY: number | null, targetRect: VerticalBounds | null | undefined): boolean {
+export function landsAfter(
+  draggedCenterY: number | null,
+  targetRect: VerticalBounds | null | undefined,
+): boolean {
   const middle = verticalCenter(targetRect)
   return draggedCenterY !== null && middle !== null && draggedCenterY > middle
 }

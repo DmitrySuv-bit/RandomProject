@@ -14,6 +14,7 @@ import { resolvePositions, type Position } from '@/domain/positions'
 import type { RuleInput, RulePriority } from '@/domain/types'
 import { useAppStore } from '@/stores/app-store'
 import { Button } from '@/components/ui/Button'
+import { useRovingRadio } from '@/components/ui/useRovingRadio'
 
 type RuleMode = 'together' | 'separate' | 'level-cap' | 'level-min' | 'pin' | 'mentor'
 
@@ -59,11 +60,7 @@ function PositionsMultiSelect({
     onChange(value.includes(id) ? value.filter((p) => p !== id) : [...value, id])
   }
   return (
-    <div
-      role="group"
-      aria-label={ariaLabel}
-      className="flex flex-wrap gap-1.5"
-    >
+    <div role="group" aria-label={ariaLabel} className="flex flex-wrap gap-1.5">
       {positions.map((position) => {
         const active = value.includes(position.id)
         return (
@@ -158,8 +155,18 @@ export function RuleBuilder() {
         if (effectiveLimitPositions.length === 0) return
         input =
           mode === 'level-cap'
-            ? { type: 'level-cap', position: effectiveLimitPositions[0]!, positions: effectiveLimitPositions, maxPerTeam: limitValue }
-            : { type: 'level-min', position: effectiveLimitPositions[0]!, positions: effectiveLimitPositions, minPerTeam: limitValue }
+            ? {
+                type: 'level-cap',
+                position: effectiveLimitPositions[0]!,
+                positions: effectiveLimitPositions,
+                maxPerTeam: limitValue,
+              }
+            : {
+                type: 'level-min',
+                position: effectiveLimitPositions[0]!,
+                positions: effectiveLimitPositions,
+                minPerTeam: limitValue,
+              }
         break
       }
       case 'pin': {
@@ -200,6 +207,16 @@ export function RuleBuilder() {
     setError(null)
   }
 
+  // Стрелки переключают тип и приоритет правила, как в настоящей группе радиокнопок
+  const modeKeyDown = useRovingRadio((index) => {
+    const next = MODES[index]
+    if (next) switchMode(next.id)
+  })
+  const priorityKeyDown = useRovingRadio((index) => {
+    const next = PRIORITIES[index]
+    if (next) setPriority(next.id)
+  })
+
   const needsParticipants = mode === 'together' || mode === 'separate'
   const needsPositions = mode === 'level-cap' || mode === 'level-min' || mode === 'mentor'
   const canSubmit =
@@ -212,25 +229,30 @@ export function RuleBuilder() {
       <div
         role="radiogroup"
         aria-label="Тип правила"
+        onKeyDown={modeKeyDown}
         className="inline-flex flex-wrap rounded-xl bg-slate-200/60 p-1 dark:bg-slate-800/60"
       >
-        {MODES.map(({ id, label, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={mode === id}
-            onClick={() => switchMode(id)}
-            className={
-              mode === id
-                ? 'inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-sm transition-all duration-150 dark:bg-slate-700 dark:text-white'
-                : 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-500 transition-all duration-150 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-            }
-          >
-            <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-            {label}
-          </button>
-        ))}
+        {MODES.map(({ id, label, Icon }) => {
+          const active = mode === id
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              tabIndex={active ? 0 : -1}
+              onClick={() => switchMode(id)}
+              className={
+                mode === id
+                  ? 'inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-sm transition-all duration-150 dark:bg-slate-700 dark:text-white'
+                  : 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-500 transition-all duration-150 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }
+            >
+              <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+              {label}
+            </button>
+          )
+        })}
       </div>
 
       {needsParticipants && (
@@ -439,6 +461,7 @@ export function RuleBuilder() {
         <div
           role="radiogroup"
           aria-label="Приоритет правила"
+          onKeyDown={priorityKeyDown}
           className="inline-flex rounded-xl bg-slate-200/60 p-1 dark:bg-slate-800/60"
         >
           {PRIORITIES.map(({ id, label, hint }) => (
@@ -447,12 +470,13 @@ export function RuleBuilder() {
               type="button"
               role="radio"
               aria-checked={priority === id}
+              tabIndex={priority === id ? 0 : -1}
               title={hint}
               onClick={() => setPriority(id)}
               className={
                 priority === id
-                  ? 'rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-sm transition-all duration-150 dark:bg-slate-700 dark:text-white'
-                  : 'rounded-lg px-3 py-1.5 text-sm font-medium text-slate-500 transition-all duration-150 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  ? 'rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 dark:bg-slate-700 dark:text-white'
+                  : 'rounded-lg px-3 py-1.5 text-sm font-medium text-slate-500 transition-all duration-150 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 dark:text-slate-400 dark:hover:text-white'
               }
             >
               {label}
@@ -463,28 +487,33 @@ export function RuleBuilder() {
           <Plus className="size-4" aria-hidden="true" />
           Добавить правило
         </Button>
-        {error && <p className="animate-pop-in text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+        {error && (
+          <p role="alert" className="animate-pop-in text-sm text-rose-700 dark:text-rose-400">
+            {error}
+          </p>
+        )}
         {needsPositions && availablePositions.length === 0 && (
-          <p className="text-sm text-slate-400 dark:text-slate-500">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             Нет доступных рангов — добавьте или восстановите их в блоке «Веса рангов» выше.
           </p>
         )}
         {needsParticipants && !enoughParticipants && (
-          <p className="text-sm text-slate-400 dark:text-slate-500">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             Нужно минимум 2 участника — добавьте их на вкладке «Участники».
           </p>
         )}
         {mode === 'pin' && participants.length === 0 && (
-          <p className="text-sm text-slate-400 dark:text-slate-500">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             Добавьте участника на вкладке «Участники», чтобы закрепить его за командой.
           </p>
         )}
       </div>
       <p className="text-sm text-slate-500 dark:text-slate-400">
         <span className="font-medium text-slate-700 dark:text-slate-200">Строгое</span> правило
-        выполняется всегда, даже в ущерб балансу весов и размеру команд.<br />
-        <span className="font-medium text-slate-700 dark:text-slate-200">Желательное</span> —
-        только если оно не мешает строгим; иначе нарушается и в отчёте подсвечивается жёлтым.
+        выполняется всегда, даже в ущерб балансу весов и размеру команд.
+        <br />
+        <span className="font-medium text-slate-700 dark:text-slate-200">Желательное</span> — только
+        если оно не мешает строгим; иначе нарушается и в отчёте подсвечивается жёлтым.
       </p>
     </form>
   )

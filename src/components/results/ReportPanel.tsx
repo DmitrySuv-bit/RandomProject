@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Check, X } from 'lucide-react'
+import { Check, TriangleAlert, X } from 'lucide-react'
 import type { Report, Team } from '@/domain/types'
 import { EditableTeamName } from './EditableTeamName'
 import { TeamBadge } from './TeamBadge'
@@ -17,6 +17,13 @@ export function ReportPanel({ report, teams, onRenameTeam }: ReportPanelProps) {
   const fulfilledCount = report.ruleResults.length - violated.length
   const nameOf = (teamId: string) => teams.find((t) => t.id === teamId)?.name ?? '?'
   const indexOf = (teamId: string) => teams.findIndex((t) => t.id === teamId)
+  // Ручной перенос может сломать размер команд — алгоритм за этим уже не следит
+  const sizeIssues = report.balance.filter((b) => b.sizeIssue !== undefined)
+  // «ровно 3» или «3–6» — без слова «человек», чтобы не подбирать склонение
+  const boundsLabel =
+    report.sizeBounds.min === report.sizeBounds.max
+      ? `ровно ${report.sizeBounds.min}`
+      : `${report.sizeBounds.min}–${report.sizeBounds.max}`
 
   // Подсвечиваем правила, чей статус (выполнено/нарушено) изменился после последнего действия
   const prevRuleOkRef = useRef<Map<string, boolean> | null>(null)
@@ -55,27 +62,57 @@ export function ReportPanel({ report, teams, onRenameTeam }: ReportPanelProps) {
               {report.spread}
             </span>
           </p>
+          {sizeIssues.length > 0 && (
+            <p
+              role="status"
+              className="mt-2 flex items-start gap-1.5 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+            >
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>
+                В команде должно быть {boundsLabel} — размер вышел за границы:{' '}
+                {sizeIssues
+                  .map((balance) => `${nameOf(balance.teamId)} (${balance.count})`)
+                  .join(', ')}
+              </span>
+            </p>
+          )}
           {/* table-fixed: ширины колонок не зависят от содержимого — редактирование не двигает таблицу */}
           <table className="mt-3 w-full table-fixed text-sm">
             <thead>
-              <tr className="text-left text-xs uppercase tracking-wide text-slate-400">
-                <th scope="col" className="w-[45%] pb-1.5 font-medium">Команда</th>
-                <th scope="col" className="pb-1.5 font-medium">Люди</th>
-                <th scope="col" className="pb-1.5 font-medium">Σ вес</th>
-                <th scope="col" className="pb-1.5 font-medium">⌀ вес</th>
+              <tr className="text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <th scope="col" className="w-[45%] pb-1.5 font-medium">
+                  Команда
+                </th>
+                <th scope="col" className="pb-1.5 font-medium">
+                  Люди
+                </th>
+                <th scope="col" className="pb-1.5 font-medium">
+                  Σ вес
+                </th>
+                <th scope="col" className="pb-1.5 font-medium">
+                  ⌀ вес
+                </th>
               </tr>
             </thead>
             <tbody className="tabular-nums">
               {report.balance.map((balance) => (
-                <tr key={balance.teamId} className="border-t border-slate-100 dark:border-slate-800">
+                <tr
+                  key={balance.teamId}
+                  className="border-t border-slate-100 dark:border-slate-800"
+                >
                   <td className="py-1.5 pr-2 font-medium">
                     <span className="flex items-center gap-1.5">
                       {indexOf(balance.teamId) >= 0 && (
-                        <TeamBadge index={indexOf(balance.teamId)} className="h-4.5 w-4.5 text-[10px]" />
+                        <TeamBadge
+                          index={indexOf(balance.teamId)}
+                          className="h-4.5 w-4.5 text-[10px]"
+                        />
                       )}
                       <EditableTeamName
                         value={nameOf(balance.teamId)}
-                        onRename={onRenameTeam ? (name) => onRenameTeam(balance.teamId, name) : undefined}
+                        onRename={
+                          onRenameTeam ? (name) => onRenameTeam(balance.teamId, name) : undefined
+                        }
                         /* в таблице имя одной строкой — обрезаем многоточием */
                         buttonClassName="truncate"
                         inputClassName="-my-[3px]"
@@ -96,7 +133,7 @@ export function ReportPanel({ report, teams, onRenameTeam }: ReportPanelProps) {
         <div>
           <h3 className="flex flex-wrap items-baseline gap-2 text-base font-semibold">
             Правила
-            <span className="text-sm font-normal text-slate-400 dark:text-slate-500">
+            <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
               {violated.length === 0
                 ? `все выполнены (${fulfilledCount})`
                 : `нарушено ${violated.length} из ${report.ruleResults.length}`}
@@ -104,7 +141,7 @@ export function ReportPanel({ report, teams, onRenameTeam }: ReportPanelProps) {
           </h3>
 
           {report.ruleResults.length === 0 ? (
-            <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">
+            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
               Правил нет — распределение зависит только от весов и рандома.
             </p>
           ) : (

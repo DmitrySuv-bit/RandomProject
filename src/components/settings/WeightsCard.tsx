@@ -6,6 +6,7 @@ import {
   isLabelTaken,
   type CustomPosition,
 } from '@/domain/positions'
+import { countPositionUsage } from '@/domain/rules'
 import { useAppStore } from '@/stores/app-store'
 import { Button } from '@/components/ui/Button'
 import { ConfirmIconButton } from '@/components/ui/ConfirmButton'
@@ -44,18 +45,22 @@ export function WeightsCard() {
     (removedBuiltinPositions ?? []).length === 0 &&
     POSITIONS.every((p) => weights[p.id] === p.defaultWeight)
 
-  /** Кто использует ранг — для блокировки удаления */
+  /** Кто использует ранг — для блокировки удаления. Считается той же функцией, что и в сторе */
   const usageOf = (id: string): { count: number; used: boolean } => {
-    const people = participants.filter((p) => p.position === id).length
-    const caps = rules.filter((r) => r.type === 'level-cap' && r.position === id).length
-    return { count: people + caps, used: people + caps > 0 }
+    const count = countPositionUsage(participants, rules, id)
+    return { count, used: count > 0 }
   }
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="text-base font-semibold">Веса рангов</h3>
-        <Button variant="ghost" onClick={resetDefaultPositions} disabled={isDefault} className="ml-auto">
+        <Button
+          variant="ghost"
+          onClick={resetDefaultPositions}
+          disabled={isDefault}
+          className="ml-auto"
+        >
           <RotateCcw className="size-3.5" aria-hidden="true" />
           По умолчанию (1–5)
         </Button>
@@ -73,7 +78,12 @@ export function WeightsCard() {
                 key={position.id}
                 className="flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-2 dark:border-slate-800"
               >
-                <PositionBadge position={position.id} short={position.short} title={position.label} size="md" />
+                <PositionBadge
+                  position={position.id}
+                  short={position.short}
+                  title={position.label}
+                  size="md"
+                />
                 <span className="min-w-0 flex-1 truncate text-sm">{position.label}</span>
                 <NumberField
                   value={weights[position.id]}
@@ -99,18 +109,16 @@ export function WeightsCard() {
           })}
         </div>
       ) : (
-        <p className="mt-4 rounded-xl border border-dashed border-slate-200 px-3 py-3 text-center text-sm text-slate-400 dark:border-slate-800 dark:text-slate-500">
+        <p className="mt-4 rounded-xl border border-dashed border-slate-200 px-3 py-3 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
           Дефолтные ранги удалены — при необходимости их можно вернуть кнопкой «По умолчанию (1–5)».
         </p>
       )}
 
       <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
-        <h4 className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-          Свои ранги
-        </h4>
+        <h4 className="text-sm font-semibold text-slate-600 dark:text-slate-300">Свои ранги</h4>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Например, «Тимлид» или «QA» — свой ранг со своим весом, доступен участникам,
-          правилам и импорту CSV.
+          Например, «Тимлид» или «QA» — свой ранг со своим весом, доступен участникам, правилам и
+          импорту CSV.
         </p>
 
         {customPositions.length > 0 && (
@@ -142,7 +150,7 @@ export function WeightsCard() {
             onKeyDown={(event) => {
               if (event.key === 'Enter') handleAdd()
             }}
-            className="w-48 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:placeholder:text-slate-500"
+            className="w-48 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:placeholder:text-slate-400"
           />
           <NumberField
             value={weight}
@@ -152,7 +160,11 @@ export function WeightsCard() {
             ariaLabel="Вес нового ранга"
             className="w-20"
           />
-          <Button onClick={handleAdd} disabled={!canAdd} title={duplicate ? 'Такой ранг уже есть' : undefined}>
+          <Button
+            onClick={handleAdd}
+            disabled={!canAdd}
+            title={duplicate ? 'Такой ранг уже есть' : undefined}
+          >
             <Plus className="size-4" aria-hidden="true" />
             Добавить
           </Button>
@@ -170,7 +182,13 @@ interface CustomPositionRowProps {
   onRemove: () => void
 }
 
-function CustomPositionRow({ position, customPositions, usage, onWeight, onRemove }: CustomPositionRowProps) {
+function CustomPositionRow({
+  position,
+  customPositions,
+  usage,
+  onWeight,
+  onRemove,
+}: CustomPositionRowProps) {
   return (
     <div className="flex items-center gap-3 rounded-xl border border-indigo-100 bg-indigo-50/40 px-3 py-2 dark:border-indigo-500/20 dark:bg-indigo-500/5">
       <PositionBadge

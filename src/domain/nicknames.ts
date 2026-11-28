@@ -1,9 +1,4 @@
-import {
-  ADJECTIVES,
-  ANIMALS,
-  type Adjective,
-  type Animal,
-} from './nickname-dictionaries'
+import { ADJECTIVES, ANIMALS, type Adjective, type Animal } from './nickname-dictionaries'
 
 export interface NicknameDicts {
   adjectives: readonly Adjective[]

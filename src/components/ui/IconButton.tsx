@@ -7,18 +7,15 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANT_STYLES: Record<IconButtonVariant, string> = {
+  // slate-500, а не 400: иконка 400-го на белом даёт 2.6:1 — ниже порога 3:1 для графических элементов
   default:
-    'text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700/60 dark:hover:text-slate-200',
+    'text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-700/60 dark:hover:text-slate-200',
   danger:
-    'text-slate-400 hover:bg-rose-100 hover:text-rose-600 focus-visible:ring-rose-500/70 dark:hover:bg-rose-500/15 dark:hover:text-rose-400',
+    'text-slate-500 hover:bg-rose-100 hover:text-rose-600 focus-visible:ring-rose-500/70 dark:text-slate-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-400',
 }
 
 /** Компактная кнопка-иконка для таблиц и карточек */
-export function IconButton({
-  variant = 'default',
-  className = '',
-  ...rest
-}: IconButtonProps) {
+export function IconButton({ variant = 'default', className = '', ...rest }: IconButtonProps) {
   return (
     <button
       type="button"

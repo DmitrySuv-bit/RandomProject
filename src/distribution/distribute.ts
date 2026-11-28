@@ -39,7 +39,7 @@ export function distribute(
 
   // Отчёт строится по всему списку — так правила, ссылающиеся на исключённых, получают имена и причину
   const pool = includedParticipants(participants)
-  const seed = options.seed ?? ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0)
+  const seed = options.seed ?? (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0
   const rng = mulberry32(seed)
 
   const { min, max } = teamSizeBounds(pool.length, settings)
@@ -57,9 +57,7 @@ export function distribute(
     softRuleIds: clustering.softRuleIds,
     minSize: min,
     maxSize: max,
-    weightOf: new Map(
-      pool.map((p) => [p.id, weightOfPosition(p.position, settings)] as const),
-    ),
+    weightOf: new Map(pool.map((p) => [p.id, weightOfPosition(p.position, settings)] as const)),
     positionOf: new Map(pool.map((p) => [p.id, p.position] as const)),
   }
 
@@ -74,6 +72,8 @@ export function distribute(
       bestScore = score
       bestTeams = solution.teams.map((members) => [...members])
     }
+    // Штраф 0 — идеальный расклад (баланс и все правила); рестарты лучше не сделают
+    if (bestScore === 0) break
   }
 
   // Кастомное название из настроек или случайное «Огненные капибары»; последнее средство — «Команда N»
@@ -86,7 +86,12 @@ export function distribute(
   })
 
   const report = computeReport(teams, participants, settings, clustering.impossibleRules)
-  return { teams, report, createdAt: Date.now(), sourceSignature: distributionSignature(participants, settings) }
+  return {
+    teams,
+    report,
+    createdAt: Date.now(),
+    sourceSignature: distributionSignature(participants, settings),
+  }
 }
 
 /**

@@ -45,7 +45,9 @@ export function ParticipantsTable() {
       }
     }
     setAddedIds((prev) => (prev.size === 0 && added.size === 0 ? prev : added))
-    setUpdatedNicknameIds((prev) => (prev.size === 0 && renamedNick.size === 0 ? prev : renamedNick))
+    setUpdatedNicknameIds((prev) =>
+      prev.size === 0 && renamedNick.size === 0 ? prev : renamedNick,
+    )
     if (added.size === 0 && renamedNick.size === 0) return
 
     const timer = window.setTimeout(() => {
@@ -96,7 +98,7 @@ export function ParticipantsTable() {
 
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-slate-200 text-left text-xs font-medium uppercase tracking-wide text-slate-400 dark:border-slate-800">
+          <tr className="border-b border-slate-200 text-left text-xs font-medium uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
             <th scope="col" className="w-11 px-3 py-3 font-medium sm:w-12 sm:px-4">
               <SelectAllCheckbox
                 allIncluded={allIncluded}
@@ -146,7 +148,7 @@ export function ParticipantsTable() {
                   />
                 </td>
                 <td
-                  className={`hidden px-4 py-2.5 text-slate-400 transition-opacity duration-200 sm:table-cell ${contentClass}`}
+                  className={`hidden px-4 py-2.5 text-slate-500 transition-opacity duration-200 sm:table-cell dark:text-slate-400 ${contentClass}`}
                 >
                   {index + 1}
                 </td>
@@ -162,7 +164,9 @@ export function ParticipantsTable() {
                     inputClassName="-my-[3px] font-medium"
                   />
                 </td>
-                <td className={`px-3 py-2.5 transition-opacity duration-200 sm:px-4 ${contentClass}`}>
+                <td
+                  className={`px-3 py-2.5 transition-opacity duration-200 sm:px-4 ${contentClass}`}
+                >
                   <div className="flex items-center gap-2">
                     <PositionBadge
                       position={participant.position}
@@ -173,6 +177,7 @@ export function ParticipantsTable() {
                     <PositionSelect
                       value={participant.position}
                       onChange={(position) => updateParticipant(participant.id, { position })}
+                      ariaLabel={`Ранг: ${participant.fullName}`}
                     />
                   </div>
                 </td>

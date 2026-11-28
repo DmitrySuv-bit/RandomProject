@@ -12,7 +12,15 @@ interface NumberFieldProps {
 }
 
 /** Числовое поле: правки копятся локально, коммит на blur или Enter */
-export function NumberField({ value, onCommit, min, max, ariaLabel, id, className = '' }: NumberFieldProps) {
+export function NumberField({
+  value,
+  onCommit,
+  min,
+  max,
+  ariaLabel,
+  id,
+  className = '',
+}: NumberFieldProps) {
   const [text, setText] = useState(String(value))
   const [prevValue, setPrevValue] = useState(value)
 

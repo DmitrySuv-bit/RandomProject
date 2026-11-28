@@ -8,8 +8,10 @@ export default defineConfig({
     },
   },
   test: {
+    // Логика считается в node; тесты компонентов (.test.tsx) подключают happy-dom
+    // директивой @vitest-environment в шапке файла
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['src/test/setup.ts'],
   },
 })

@@ -27,10 +27,7 @@ export function computeReport(
 
   const balance: TeamBalance[] = teams.map((team) => {
     const members = team.memberIds.map((id) => byId.get(id)).filter((p) => p !== undefined)
-    const totalWeight = members.reduce(
-      (sum, p) => sum + weightOfPosition(p!.position, settings),
-      0,
-    )
+    const totalWeight = members.reduce((sum, p) => sum + weightOfPosition(p!.position, settings), 0)
     return {
       teamId: team.id,
       count: members.length,
@@ -42,11 +39,36 @@ export function computeReport(
   const totals = balance.map((b) => b.totalWeight)
   const spread = totals.length > 0 ? Math.max(...totals) - Math.min(...totals) : 0
 
+  /* Размеры команд проверяем по тем же границам, что и распределение: в режиме
+   * «границы» — из настроек, в режиме «поровну» — floor/ceil от фактического числа
+   * людей в командах (а не от списка участников: результат может быть устаревшим).
+   * Так ручной перенос, сломавший размер, сразу виден в отчёте. */
+  const peopleTotal = balance.reduce((sum, b) => sum + b.count, 0)
+  const sizeBounds =
+    settings.sizingMode === 'limits'
+      ? { min: settings.minSize, max: settings.maxSize }
+      : teams.length > 0
+        ? {
+            min: Math.floor(peopleTotal / teams.length),
+            max: Math.ceil(peopleTotal / teams.length),
+          }
+        : { min: 0, max: 0 }
+  for (const entry of balance) {
+    if (entry.count < sizeBounds.min) entry.sizeIssue = 'small'
+    else if (entry.count > sizeBounds.max) entry.sizeIssue = 'large'
+  }
+
   /** Имена участников правила, исключённых из распределения (снятая галочка в списке) */
   const excludedNames = (ids: readonly string[]): string[] =>
     ids
       .filter((id) => !byId.get(id)?.included)
       .map((id) => `«${byId.get(id)?.fullName ?? 'удалённый участник'}»`)
+
+  /** Имена участвующих, кто пока не попал ни в одну команду (результат устарел) */
+  const unplacedNames = (ids: readonly string[]): string[] =>
+    ids
+      .filter((id) => byId.get(id)?.included && !teamOfMember.has(id))
+      .map((id) => `«${byId.get(id)?.fullName ?? '?'}»`)
 
   const ruleResults: RuleResult[] = []
   for (const rule of settings.rules) {
@@ -76,6 +98,15 @@ export function computeReport(
             ...base,
             ok: false,
             message: `${excluded.join(' и ')} не ${verb} в распределении`,
+          })
+          break
+        }
+        const unplaced = unplacedNames([rule.a, rule.b])
+        if (unplaced.length > 0) {
+          ruleResults.push({
+            ...base,
+            ok: false,
+            message: `${unplaced.join(' и ')} ещё не в командах — перераспределите`,
           })
           break
         }
@@ -117,10 +148,22 @@ export function computeReport(
           })
           break
         }
+        const unplaced = unplacedNames(rule.memberIds)
+        if (unplaced.length > 0) {
+          ruleResults.push({
+            ...base,
+            ok: false,
+            message: `${unplaced.join(' и ')} ещё не в командах — перераспределите`,
+          })
+          break
+        }
         const teamIds = new Set(rule.memberIds.map((id) => teamOfMember.get(id)))
         if (teamIds.size !== 1 || teamIds.has(undefined)) {
           const names = rule.memberIds
-            .map((id) => `«${byId.get(id)?.fullName ?? '?'}» → ${teamNameOf.get(teamOfMember.get(id) ?? '') ?? '?'}`)
+            .map(
+              (id) =>
+                `«${byId.get(id)?.fullName ?? '?'}» → ${teamNameOf.get(teamOfMember.get(id) ?? '') ?? '?'}`,
+            )
             .join('; ')
           ruleResults.push({ ...base, ok: false, message: `в разных командах: ${names}` })
         } else {
@@ -131,7 +174,10 @@ export function computeReport(
       case 'group-separate': {
         const byTeam = new Map<string, string[]>()
         for (const id of rule.memberIds) {
-          const teamId = teamOfMember.get(id) ?? ''
+          // Не состоящий ни в одной команде (исключён или ещё не распределён)
+          // «раздельно» не нарушает — как и в парном правиле
+          const teamId = teamOfMember.get(id)
+          if (teamId === undefined) continue
           const list = byTeam.get(teamId) ?? []
           list.push(byId.get(id)?.fullName ?? 'удалённый участник')
           byTeam.set(teamId, list)
@@ -140,7 +186,11 @@ export function computeReport(
           .filter(([, members]) => members.length > 1)
           .map(([teamId, members]) => `${teamNameOf.get(teamId) ?? '?'}: ${members.join(', ')}`)
         if (clashes.length > 0) {
-          ruleResults.push({ ...base, ok: false, message: `в одной команде — ${clashes.join('; ')}` })
+          ruleResults.push({
+            ...base,
+            ok: false,
+            message: `в одной команде — ${clashes.join('; ')}`,
+          })
         } else {
           ruleResults.push({ ...base, ok: true, message: 'выполнено' })
         }
@@ -178,7 +228,12 @@ export function computeReport(
           break
         }
         if (!byId.get(rule.participantId)!.included) {
-          ruleResults.push({ ...base, ok: false, message: '«' + byId.get(rule.participantId)!.fullName + '» не участвует в распределении' })
+          ruleResults.push({
+            ...base,
+            ok: false,
+            message:
+              '«' + byId.get(rule.participantId)!.fullName + '» не участвует в распределении',
+          })
           break
         }
         const actualTeam = teamOfMember.get(rule.participantId)
@@ -219,5 +274,5 @@ export function computeReport(
     }
   }
 
-  return { ruleResults, balance, spread }
+  return { ruleResults, balance, spread, sizeBounds }
 }

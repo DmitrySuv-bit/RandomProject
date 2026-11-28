@@ -54,7 +54,7 @@ export function RulesList() {
 
   if (rules.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-400 dark:border-slate-700 dark:text-slate-500">
+      <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
         Правил пока нет — добавьте первое через конструктор выше.
       </p>
     )
@@ -65,6 +65,13 @@ export function RulesList() {
       {rules.map((rule) => {
         const meta = TYPE_META[rule.type]
         const soft = rule.priority === 'soft'
+        // одно и то же описание — в тексте правила и в имени его галочки
+        const label = describeRule(
+          rule,
+          (id) => byId.get(id),
+          (position) => resolvePosition(position, settings)?.label ?? String(position),
+          (teamIndex) => settings.teamNames[teamIndex]?.trim() || `Команда ${teamIndex + 1}`,
+        )
         return (
           <li
             key={rule.id}
@@ -74,7 +81,7 @@ export function RulesList() {
               type="checkbox"
               checked={rule.enabled}
               onChange={() => toggleRule(rule.id)}
-              aria-label={rule.enabled ? 'Отключить правило' : 'Включить правило'}
+              aria-label={`${label} — ${rule.enabled ? 'отключить' : 'включить'}`}
               className="size-4 cursor-pointer accent-indigo-600"
             />
             <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${meta.className}`}>
@@ -82,15 +89,10 @@ export function RulesList() {
             </span>
             <span
               className={`min-w-0 flex-1 text-sm transition-colors duration-150 ${
-                rule.enabled ? '' : 'text-slate-400 line-through dark:text-slate-500'
+                rule.enabled ? '' : 'text-slate-500 line-through dark:text-slate-400'
               }`}
             >
-              {describeRule(
-                rule,
-                (id) => byId.get(id),
-                (position) => resolvePosition(position, settings)?.label ?? String(position),
-                (teamIndex) => settings.teamNames[teamIndex]?.trim() || `Команда ${teamIndex + 1}`,
-              )}
+              {label}
             </span>
             <button
               type="button"

@@ -119,7 +119,10 @@ export type RuleInput =
 export interface Settings {
   /** Количество команд */
   teamCount: number
-  /** Пользовательские названия команд по индексу; пустая строка — «Команда N» */
+  /**
+   * Названия команд по индексу. Пустая строка — «авто»: при распределении
+   * выпадет случайное название («Дикие выдры») и запомнится здесь.
+   */
   teamNames: string[]
   /** «Поровну» (разница ≤ 1 человека) или границы min/max */
   sizingMode: SizingMode
@@ -159,6 +162,8 @@ export interface TeamBalance {
   count: number
   totalWeight: number
   avgWeight: number
+  /** Размер выходит за границы min–max (так бывает после ручных переносов) */
+  sizeIssue?: 'small' | 'large'
 }
 
 /** Отчёт по распределению */
@@ -167,13 +172,22 @@ export interface Report {
   balance: TeamBalance[]
   /** Разброс сумм весов между командами (max − min) */
   spread: number
+  /** Границы размера, по которым проверен состав: из настроек («границы») или «поровну» */
+  sizeBounds: { min: number; max: number }
 }
 
-/** Результат распределения */
-export interface DistributionResult {
+/**
+ * Составы команд на момент распределения. Отчёт сюда не входит — интерфейс
+ * пересчитывает его сам после каждого ручного переноса.
+ */
+export interface TeamsSnapshot {
   teams: Team[]
-  report: Report
   createdAt: number
   /** Подпись входа на момент распределения; не совпадает с текущей — настройки/участники менялись */
   sourceSignature?: string
+}
+
+/** Результат распределения: составы команд и отчёт по ним */
+export interface DistributionResult extends TeamsSnapshot {
+  report: Report
 }

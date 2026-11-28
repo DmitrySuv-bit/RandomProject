@@ -2,11 +2,41 @@ import { POSITION_BY_ID, type Position } from './positions'
 import type { LevelCapRule, LevelMinRule, Participant, Rule } from './types'
 
 /** Список рангов, к которым применяется правило лимита или минимума */
-export function positionsOfRule(rule: Pick<LevelCapRule | LevelMinRule, 'position' | 'positions'>): Position[] {
+export function positionsOfRule(
+  rule: Pick<LevelCapRule | LevelMinRule, 'position' | 'positions'>,
+): Position[] {
   if (rule.positions && rule.positions.length > 0) {
     return Array.from(new Set(rule.positions))
   }
   return [rule.position]
+}
+
+/** Ссылается ли правило на ранг — лимит, минимум или наставничество */
+export function ruleUsesPosition(rule: Rule, position: Position): boolean {
+  switch (rule.type) {
+    case 'level-cap':
+    case 'level-min':
+      return positionsOfRule(rule).includes(position)
+    case 'mentor':
+      return rule.juniorPosition === position || rule.mentorPosition === position
+    default:
+      return false
+  }
+}
+
+/**
+ * Сколько участников и правил используют ранг. Единственный источник правды
+ * о занятости ранга: и стор, и карточка весов считают по нему, поэтому кнопка
+ * удаления никогда не бывает активной для ранга, который стор откажется удалять.
+ */
+export function countPositionUsage(
+  participants: readonly Pick<Participant, 'position'>[],
+  rules: readonly Rule[],
+  position: Position,
+): number {
+  const people = participants.filter((p) => p.position === position).length
+  const relatedRules = rules.filter((rule) => ruleUsesPosition(rule, position)).length
+  return people + relatedRules
 }
 
 export function isSoftRule(rule: Pick<Rule, 'priority'>): boolean {

@@ -16,7 +16,12 @@ const VARIANT_STYLES: Record<Variant, string> = {
   danger: 'bg-rose-600 text-white hover:bg-rose-500 disabled:opacity-50',
 }
 
-export function Button({ variant = 'secondary', className = '', type = 'button', ...rest }: ButtonProps) {
+export function Button({
+  variant = 'secondary',
+  className = '',
+  type = 'button',
+  ...rest
+}: ButtonProps) {
   return (
     <button
       type={type}

@@ -76,10 +76,6 @@ export const GOD_POSITION: ResolvedPosition = {
   builtin: false,
 }
 
-export function isGodPosition(value: unknown): value is typeof GOD_POSITION_ID {
-  return value === GOD_POSITION_ID
-}
-
 /** Активные (неудалённые) встроенные ранги */
 export function activeBuiltinPositions(settings: Settings): readonly PositionInfo[] {
   const removed = new Set(settings.removedBuiltinPositions ?? [])

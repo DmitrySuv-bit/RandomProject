@@ -13,21 +13,28 @@ interface TeamBadgeProps {
   className?: string
 }
 
-/** Цветной бейдж с номером команды (карточки команд и таблица баланса) */
+/**
+ * Цветной бейдж с номером команды (карточки команд и таблица баланса).
+ * Номер — часть имени команды: на него ссылаются правила закрепления, —
+ * поэтому скринридер слышит «Команда N», а не только цветной кружок.
+ */
 export function TeamBadge({ index, className = '' }: TeamBadgeProps) {
   return (
-    <span
-      aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center rounded-lg font-bold text-white tabular-nums ${
-        TEAM_COLORS[index % TEAM_COLORS.length]!
-      } ${className}`}
-    >
+    <>
+      <span className="sr-only">Команда {index + 1}</span>
       <span
-        style={{ animationDelay: `${index * 180}ms` }}
-        className="animate-badge-digit inline-block"
+        aria-hidden="true"
+        className={`flex shrink-0 items-center justify-center rounded-lg font-bold text-white tabular-nums ${
+          TEAM_COLORS[index % TEAM_COLORS.length]!
+        } ${className}`}
       >
-        {index + 1}
+        <span
+          style={{ animationDelay: `${index * 180}ms` }}
+          className="animate-badge-digit inline-block"
+        >
+          {index + 1}
+        </span>
       </span>
-    </span>
+    </>
   )
 }

@@ -63,12 +63,15 @@ export function validateDistributionInput(
     }
   }
 
-  /* Закрепление: индекс команды должен существовать */
+  /* Закрепление: индекс команды должен существовать. В сообщении — имя участника:
+   * таких правил может быть несколько, и одинаковые строки ничего бы не объясняли */
   for (const rule of settings.rules) {
     if (!rule.enabled || rule.type !== 'pin') continue
     if (rule.teamIndex >= teamCount) {
+      const name =
+        participants.find((p) => p.id === rule.participantId)?.fullName ?? 'удалённый участник'
       issues.push({
-        message: `Закрепление за «Командой ${rule.teamIndex + 1}» невыполнимо: команд всего ${teamCount}`,
+        message: `Закрепление «${name}» за «Командой ${rule.teamIndex + 1}» невыполнимо: команд всего ${teamCount}`,
       })
     }
   }

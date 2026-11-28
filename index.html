@@ -2,23 +2,39 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Рандомайзер команд</title>
+    <meta
+      name="description"
+      content="Сбалансированные команды из списка сотрудников: случайная жеребьёвка с учётом рангов, правил «вместе» и «раздельно», лимитов и закреплений. Работает в браузере — данные не покидают компьютер."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1f5f9" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#020617" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:site_name" content="Рандомайзер команд" />
+    <meta property="og:title" content="Рандомайзер команд" />
+    <meta
+      property="og:description"
+      content="Сбалансированные команды из списка сотрудников: жеребьёвка с учётом рангов и правил размещения. Работает в браузере."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script>
       // Ставим тему до первой отрисовки, чтобы не было «вспышки» светлой темы.
-      // Значение пишет Zustand persist: {"state":{"theme":"dark",...},"version":0}
+      // Значение пишет Zustand persist: {"state":{"theme":"dark","mode":"system"},"version":0}
       ;(function () {
+        var system = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        var theme = system
         try {
-          var raw = localStorage.getItem('random-team-theme')
-          var theme = raw ? (JSON.parse(raw).state || {}).theme : null
-          if (theme !== 'light' && theme !== 'dark') {
-            theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-          }
-          if (theme === 'dark') document.documentElement.classList.add('dark')
+          var saved = JSON.parse(localStorage.getItem('random-team-theme')).state || {}
+          // mode — 'light' | 'dark' выбрано вручную; 'system' или старый флаг userSelected — как в системе
+          var mode = saved.mode || (saved.userSelected ? saved.theme : 'system')
+          if (mode === 'light' || mode === 'dark') theme = mode
         } catch (e) {
-          /* no-op */
+          /* сохранения нет или оно повреждено — следуем системе */
         }
+        if (theme === 'dark') document.documentElement.classList.add('dark')
       })()
     </script>
   </head>

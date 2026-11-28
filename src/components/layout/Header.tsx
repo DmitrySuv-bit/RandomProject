@@ -60,7 +60,7 @@ export function Header() {
                 <span>{label}</span>
                 {id === 'participants' && participants.length > 0 && (
                   <span
-                    className={`rounded-full px-1.5 py-0.2 text-[11px] font-semibold tabular-nums leading-4 ${
+                    className={`rounded-full px-1.5 py-px text-[11px] font-semibold tabular-nums leading-4 ${
                       active
                         ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-200'
                         : 'bg-slate-200/80 text-slate-600 dark:bg-slate-700 dark:text-slate-300'

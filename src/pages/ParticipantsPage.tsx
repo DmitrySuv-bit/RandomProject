@@ -1,22 +1,33 @@
 import { useState } from 'react'
 import { ArrowRight, Dices, Sparkles, X } from 'lucide-react'
+import { decodeCsvBytes } from '@/domain/csv'
 import { makeDemoParticipants } from '@/domain/demo'
 import { includedParticipants } from '@/domain/participants'
+import type { Participant } from '@/domain/types'
 import { useAppStore, type CsvImportSummary } from '@/stores/app-store'
 import { useUiStore } from '@/stores/ui-store'
 import { Button } from '@/components/ui/Button'
+import { UndoBanner } from '@/components/ui/UndoBanner'
 import { AddParticipantForm } from '@/components/participants/AddParticipantForm'
 import { ImportCsvButton } from '@/components/participants/ImportCsvButton'
 import { ParticipantsTable } from '@/components/participants/ParticipantsTable'
+
+/** Итог импорта для баннера: либо сводка, либо сообщение об ошибке чтения */
+type ImportFeedback = { summary: CsvImportSummary } | { error: string }
 
 export function ParticipantsPage() {
   const participants = useAppStore((s) => s.participants)
   const addParticipants = useAppStore((s) => s.addParticipants)
   const importParticipantsCsv = useAppStore((s) => s.importParticipantsCsv)
   const regenerateAllNicknames = useAppStore((s) => s.regenerateAllNicknames)
+  const restoreNicknames = useAppStore((s) => s.restoreNicknames)
   const setActiveTab = useUiStore((s) => s.setActiveTab)
 
-  const [importSummary, setImportSummary] = useState<CsvImportSummary | null>(null)
+  const [importFeedback, setImportFeedback] = useState<ImportFeedback | null>(null)
+  /** Прозвища до «Обновить все» — для отмены: среди них могут быть введённые вручную */
+  const [nicknameUndo, setNicknameUndo] = useState<ReadonlyArray<
+    Pick<Participant, 'id' | 'nickname'>
+  > | null>(null)
   const [diceSpinKey, setDiceSpinKey] = useState(0)
 
   // Счётчик «участвуют / все» — показывается дробью, если кто-то снят с галочки
@@ -24,13 +35,26 @@ export function ParticipantsPage() {
   const excludedCount = participants.length - includedCount
 
   const handleCsvFile = async (file: File) => {
-    const text = await file.text()
-    setImportSummary(importParticipantsCsv(text))
+    try {
+      // Байты, а не file.text(): Excel в русской локали сохраняет CSV в Windows-1251
+      const text = decodeCsvBytes(await file.arrayBuffer())
+      setImportFeedback({ summary: importParticipantsCsv(text) })
+    } catch {
+      setImportFeedback({
+        error: 'Не удалось прочитать файл. Сохраните таблицу в формате CSV и попробуйте ещё раз.',
+      })
+    }
   }
 
   const handleDemo = () => {
     const added = addParticipants(makeDemoParticipants())
-    setImportSummary({ added, createdRanks: [], skipped: 0 })
+    setImportFeedback({ summary: { added, createdRanks: [], skipped: 0 } })
+  }
+
+  const handleRegenerateAll = () => {
+    setDiceSpinKey((k) => k + 1)
+    setNicknameUndo(participants.map((p) => ({ id: p.id, nickname: p.nickname })))
+    regenerateAllNicknames()
   }
 
   return (
@@ -52,17 +76,14 @@ export function ParticipantsPage() {
 
         <div className="ml-auto flex flex-wrap gap-2">
           <ImportCsvButton onFile={handleCsvFile} />
-          <Button onClick={handleDemo}>
-            <Sparkles className="size-4" aria-hidden="true" />
-            Заполнить примером
-          </Button>
-          <Button
-            onClick={() => {
-              setDiceSpinKey((k) => k + 1)
-              regenerateAllNicknames()
-            }}
-            disabled={participants.length === 0}
-          >
+          {/* Пример — помощь для первого запуска: в непустой список его не доложат */}
+          {participants.length === 0 && (
+            <Button onClick={handleDemo}>
+              <Sparkles className="size-4" aria-hidden="true" />
+              Заполнить примером
+            </Button>
+          )}
+          <Button onClick={handleRegenerateAll} disabled={participants.length === 0}>
             <Dices
               key={diceSpinKey}
               aria-hidden="true"
@@ -73,7 +94,17 @@ export function ParticipantsPage() {
         </div>
       </div>
 
-      {importSummary && <ImportBanner summary={importSummary} onClose={() => setImportSummary(null)} />}
+      {importFeedback && (
+        <ImportBanner feedback={importFeedback} onClose={() => setImportFeedback(null)} />
+      )}
+
+      {nicknameUndo && (
+        <UndoBanner
+          message="Прозвища обновлены"
+          onUndo={() => restoreNicknames(nicknameUndo)}
+          onClose={() => setNicknameUndo(null)}
+        />
+      )}
 
       <AddParticipantForm />
 
@@ -91,38 +122,42 @@ export function ParticipantsPage() {
   )
 }
 
-function ImportBanner({ summary, onClose }: { summary: CsvImportSummary; onClose: () => void }) {
-  const { added, createdRanks, skipped } = summary
-  const nothing = added === 0
+function ImportBanner({ feedback, onClose }: { feedback: ImportFeedback; onClose: () => void }) {
+  const error = 'error' in feedback ? feedback.error : null
+  const { added, createdRanks, skipped } =
+    'summary' in feedback ? feedback.summary : { added: 0, createdRanks: [], skipped: 0 }
+  const failed = error !== null || added === 0
 
   return (
     <div
-      role="status"
+      role={error !== null ? 'alert' : 'status'}
       className={`animate-pop-in rounded-2xl border p-4 text-sm ${
-        nothing
+        failed
           ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300'
           : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300'
       }`}
     >
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1 space-y-1">
-          {nothing ? (
-            <p className="font-medium">В файле не найдено ни одного участника</p>
+          {error !== null ? (
+            <p className="font-medium">{error}</p>
           ) : (
-            <p className="font-medium">Добавлено участников: {added}</p>
+            <>
+              <p className="font-medium">Добавлено участников: {added}</p>
+              {createdRanks.length > 0 && (
+                <p className="text-amber-700 dark:text-amber-400">
+                  Новые ранги добавлены в настройки: {createdRanks.join(', ')}
+                </p>
+              )}
+              {skipped > 0 && <p className="opacity-70">Пропущено строк без ФИО: {skipped}</p>}
+            </>
           )}
-          {createdRanks.length > 0 && (
-            <p className="text-amber-600 dark:text-amber-400">
-              Новые ранги добавлены в настройки: {createdRanks.join(', ')}
-            </p>
-          )}
-          {skipped > 0 && <p className="opacity-70">Пропущено строк без ФИО: {skipped}</p>}
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Закрыть"
-          className="rounded-lg p-1 opacity-60 transition-opacity hover:opacity-100"
+          className="rounded-lg p-1 opacity-60 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
         >
           <X className="size-4" aria-hidden="true" />
         </button>

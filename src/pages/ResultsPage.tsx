@@ -2,28 +2,73 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, AlertTriangle, Dices, Download, RefreshCw, Search, X } from 'lucide-react'
 import {
   DndContext,
+  KeyboardSensor,
   PointerSensor,
   closestCenter,
   pointerWithin,
   rectIntersection,
   useSensor,
   useSensors,
+  type Announcements,
   type CollisionDetection,
   type DragEndEvent,
+  type KeyboardCoordinateGetter,
 } from '@dnd-kit/core'
 import { computeReport } from '@/distribution/report'
-import { distribute, impossibleRuleReasons } from '@/distribution/distribute'
+import { impossibleRuleReasons } from '@/distribution/distribute'
 import { validateDistributionInput, type DistributionIssue } from '@/distribution/validate'
 import { distributionSignature } from '@/domain/distribution-signature'
 import { dropPosition, verticalCenter } from '@/domain/drop-position'
+import { withKeyCode } from '@/domain/keyboard'
 import { csvFileName, downloadCsv, teamsToCsv } from '@/domain/export'
 import { includedParticipants } from '@/domain/participants'
 import { weightOfPosition } from '@/domain/positions'
 import { useAppStore } from '@/stores/app-store'
 import { useUiStore } from '@/stores/ui-store'
 import { Button } from '@/components/ui/Button'
+import { UndoBanner } from '@/components/ui/UndoBanner'
 import { ReportPanel } from '@/components/results/ReportPanel'
 import { TeamCard } from '@/components/results/TeamCard'
+
+/**
+ * Идентификатор контекста переноса. dnd-kit подставляет его (как есть) в id скрытой
+ * инструкции для скринридера и в aria-describedby ручек карточек — фиксированное
+ * значение вместо автогенерируемого не меняется от монтирования к монтированию.
+ */
+const DND_ID = 'team-dnd-instructions'
+
+/** Высота карточки участника и промежуток между карточками — шаг клавиатурного переноса */
+const CHIP_HEIGHT = 52
+const CHIP_GAP = 6
+
+/**
+ * Клавиатурный перенос: ↑/↓ — на одну карточку (её высота плюс промежуток),
+ * ←/→ — к центру карточки соседней команды. Шаг dnd-kit по умолчанию — 25 px:
+ * через карточку пришлось бы «шагать» три раза, до соседней команды — пятнадцать.
+ */
+const keyboardCoordinates: KeyboardCoordinateGetter = (event, { currentCoordinates, context }) => {
+  const activeRect = context.active?.rect.current.translated
+  const step = (activeRect?.height ?? CHIP_HEIGHT) + CHIP_GAP
+
+  if (event.code === 'ArrowDown') return { x: currentCoordinates.x, y: currentCoordinates.y + step }
+  if (event.code === 'ArrowUp') return { x: currentCoordinates.x, y: currentCoordinates.y - step }
+  if (event.code !== 'ArrowRight' && event.code !== 'ArrowLeft') return undefined
+
+  const centerX = activeRect ? activeRect.left + activeRect.width / 2 : null
+  if (centerX === null) return undefined
+  const toRight = event.code === 'ArrowRight'
+  let nearest: number | null = null
+  for (const container of context.droppableContainers.values()) {
+    if (container.data.current?.type !== 'team') continue
+    const rect = container.rect.current
+    if (!rect) continue
+    const distance = rect.left + rect.width / 2 - centerX
+    if (toRight ? distance <= 1 : distance >= -1) continue
+    if (nearest === null || Math.abs(distance) < Math.abs(nearest)) nearest = distance
+  }
+  if (nearest === null) return undefined
+  return { x: currentCoordinates.x + nearest, y: currentCoordinates.y }
+}
 
 /**
  * Цель переноса: сначала команда под указателем, внутри неё — ближайшая
@@ -34,7 +79,8 @@ const collisionDetection: CollisionDetection = (args) => {
   const containers = args.droppableContainers
   const teams = containers.filter((container) => container.data.current?.type === 'team')
   const chips = containers.filter(
-    (container) => container.data.current?.type === 'participant' && container.id !== args.active.id,
+    (container) =>
+      container.data.current?.type === 'participant' && container.id !== args.active.id,
   )
   // Указателя нет (клавиатурный датчик) — берём команду, пересекающуюся с переносимой карточкой
   const teamHits = (args.pointerCoordinates ? pointerWithin : rectIntersection)({
@@ -47,14 +93,19 @@ const collisionDetection: CollisionDetection = (args) => {
   return ownChips.length > 0 ? closestCenter({ ...args, droppableContainers: ownChips }) : [team]
 }
 
+const screenReaderInstructions = {
+  draggable:
+    'Чтобы взять карточку, нажмите пробел или Enter. Стрелками перемещайте её между командами и местами в списке, пробелом или Enter поставьте на место, Esc — отменить перенос.',
+}
+
 export function ResultsPage() {
   const participants = useAppStore((s) => s.participants)
   const settings = useAppStore((s) => s.settings)
   const result = useAppStore((s) => s.result)
-  const setResult = useAppStore((s) => s.setResult)
   const moveParticipant = useAppStore((s) => s.moveParticipant)
   const renameTeam = useAppStore((s) => s.renameTeam)
   const generateTeamNames = useAppStore((s) => s.generateTeamNames)
+  const restoreTeamNames = useAppStore((s) => s.restoreTeamNames)
   const setActiveTab = useUiStore((s) => s.setActiveTab)
 
   const issues = useMemo(
@@ -72,7 +123,10 @@ export function ResultsPage() {
   const includedCount = useMemo(() => includedParticipants(participants).length, [participants])
 
   // Причины заведомо невыполнимых правил (конфликты, не поместившиеся желательные группы) — те же, что при распределении
-  const impossibleRules = useMemo(() => impossibleRuleReasons(participants, settings), [participants, settings])
+  const impossibleRules = useMemo(
+    () => impossibleRuleReasons(participants, settings),
+    [participants, settings],
+  )
 
   // Отчёт всегда пересчитывается от текущих команд — ручные переносы обновляют его мгновенно
   const report = useMemo(
@@ -95,26 +149,77 @@ export function ResultsPage() {
 
   const [distributeSpinKey, setDistributeSpinKey] = useState(0)
   const [namesSpinKey, setNamesSpinKey] = useState(0)
+  /** Расчёт идёт (кнопка занята, кубик крутится) */
+  const [isDistributing, setIsDistributing] = useState(false)
+  /** Названия до «Изменить названия» — для отмены: среди них могут быть введённые вручную */
+  const [namesUndo, setNamesUndo] = useState<{ teamNames: string[]; resultNames: string[] } | null>(
+    null,
+  )
 
   const handleDistribute = () => {
-    if (issues.length > 0) return
+    if (issues.length > 0 || isDistributing) return
     clearInsertFeedback()
     setDistributeSpinKey((k) => k + 1)
-    const next = distribute(participants, settings)
-    setResult(next)
+    setIsDistributing(true)
+    // Расчёт синхронный и на большом списке занимает заметное время:
+    // сначала даём браузеру отрисовать крутящийся кубик, потом считаем
+    window.setTimeout(() => {
+      try {
+        const state = useAppStore.getState()
+        if (validateDistributionInput(state.participants, state.settings).length === 0) {
+          state.runDistribution()
+        }
+      } finally {
+        setIsDistributing(false)
+      }
+    }, 32)
   }
 
   const handleGenerateNames = () => {
+    // стор на момент клика, а не из последней отрисовки: снимок для отмены должен быть точным
+    const current = useAppStore.getState()
+    if (!current.result) return
     setNamesSpinKey((k) => k + 1)
+    setNamesUndo({
+      teamNames: [...current.settings.teamNames],
+      resultNames: current.result.teams.map((t) => t.name),
+    })
     generateTeamNames()
   }
 
   const handleExport = () => {
-    if (!result) return
-    downloadCsv(teamsToCsv(result, participants, settings), csvFileName())
+    const current = useAppStore.getState()
+    if (!current.result) return
+    downloadCsv(teamsToCsv(current.result, current.participants, current.settings), csvFileName())
   }
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  /* Клавиатура — наравне с мышью: пробел/Enter берут карточку за ручку, стрелки переносят */
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: keyboardCoordinates }),
+  )
+
+  /** Русские объявления для скринридера: кого взяли, куда несут, куда поставили */
+  const announcements = useMemo<Announcements>(() => {
+    const nameOf = (id: unknown): string => byId.get(String(id))?.fullName ?? 'участник'
+    const targetOf = (id: unknown): string => {
+      const key = String(id)
+      const team = result?.teams.find((t) => t.id === key)
+      if (team) return `команду «${team.name}»`
+      const owner = result?.teams.find((t) => t.memberIds.includes(key))
+      return owner ? `место рядом с ${nameOf(id)} в команде «${owner.name}»` : nameOf(id)
+    }
+    return {
+      onDragStart: ({ active }) => `Взята карточка: ${nameOf(active.id)}`,
+      onDragOver: ({ active, over }) =>
+        over ? `${nameOf(active.id)} перемещается: ${targetOf(over.id)}` : undefined,
+      onDragEnd: ({ active, over }) =>
+        over
+          ? `${nameOf(active.id)} перенесён: ${targetOf(over.id)}`
+          : `Перенос ${nameOf(active.id)} отменён`,
+      onDragCancel: ({ active }) => `Перенос ${nameOf(active.id)} отменён`,
+    }
+  }, [byId, result])
 
   const gridRef = useRef<HTMLDivElement>(null)
   const pendingFlipRef = useRef<{ rects: Map<string, DOMRect>; movedId: string } | null>(null)
@@ -126,6 +231,13 @@ export function ResultsPage() {
     return () => {
       if (insertTimerRef.current !== null) window.clearTimeout(insertTimerRef.current)
     }
+  }, [])
+
+  // Стрелки и пробел во время переноса слушает сам dnd-kit на document. Клавиатуры
+  // без code (экранные, виртуальные) он не понимает — правим code раньше, на window.
+  useEffect(() => {
+    window.addEventListener('keydown', withKeyCode, true)
+    return () => window.removeEventListener('keydown', withKeyCode, true)
   }, [])
 
   useLayoutEffect(() => {
@@ -239,7 +351,12 @@ export function ResultsPage() {
             <Download className="size-4" aria-hidden="true" />
             Экспорт CSV
           </Button>
-          <Button variant="primary" onClick={handleDistribute} disabled={issues.length > 0}>
+          <Button
+            variant="primary"
+            onClick={handleDistribute}
+            disabled={issues.length > 0 || isDistributing}
+            aria-busy={isDistributing}
+          >
             <Dices
               key={distributeSpinKey}
               aria-hidden="true"
@@ -255,7 +372,7 @@ export function ResultsPage() {
       {result && report ? (
         <>
           {staleResult && (
-            <div className="animate-pop-in flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+            <div className="animate-pop-in flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 <div>
@@ -266,11 +383,19 @@ export function ResultsPage() {
                   </p>
                 </div>
               </div>
-              <Button variant="primary" onClick={handleDistribute}>
+              <Button variant="primary" onClick={handleDistribute} disabled={isDistributing}>
                 <Dices className="size-4" aria-hidden="true" />
                 Перераспределить
               </Button>
             </div>
+          )}
+
+          {namesUndo && (
+            <UndoBanner
+              message="Названия команд изменены"
+              onUndo={() => restoreTeamNames(namesUndo.teamNames, namesUndo.resultNames)}
+              onClose={() => setNamesUndo(null)}
+            />
           )}
 
           <ReportPanel report={report} teams={result.teams} onRenameTeam={renameTeam} />
@@ -284,7 +409,7 @@ export function ResultsPage() {
                 variant="ghost"
                 onClick={handleGenerateNames}
                 disabled={!result}
-                title="Перегенерировать все названия команд (включая кастомные)"
+                title="Перегенерировать все названия команд (включая заданные вручную). Действие можно отменить"
               >
                 <RefreshCw
                   key={namesSpinKey}
@@ -297,10 +422,10 @@ export function ResultsPage() {
             <div className="relative">
               <Search
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500 dark:text-slate-400"
               />
               <input
-                type="text"
+                type="search"
                 value={query}
                 placeholder="Поиск по ФИО…"
                 aria-label="Поиск участника по ФИО"
@@ -308,13 +433,13 @@ export function ResultsPage() {
                 onKeyDown={(event) => {
                   if (event.key === 'Escape') setQuery('')
                 }}
-                className="w-60 rounded-xl border border-slate-300 bg-white py-1.5 pl-9 pr-14 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:placeholder:text-slate-500"
+                className="w-60 rounded-xl border border-slate-300 bg-white py-1.5 pl-9 pr-14 text-sm text-slate-700 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:placeholder:text-slate-400 [&::-webkit-search-cancel-button]:hidden"
               />
               {query.trim() !== '' && (
                 <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
                   <span
                     title={matches.length > 0 ? `Найдено: ${matches.length}` : 'Никого не найдено'}
-                    className="pointer-events-none text-xs font-medium tabular-nums text-slate-400 dark:text-slate-500"
+                    className="pointer-events-none text-xs font-medium tabular-nums text-slate-500 dark:text-slate-400"
                   >
                     {matches.length > 0 ? matches.length : '∅'}
                   </span>
@@ -322,7 +447,7 @@ export function ResultsPage() {
                     type="button"
                     onClick={() => setQuery('')}
                     aria-label="Очистить поиск"
-                    className="rounded p-0.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    className="rounded p-0.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                   >
                     <X className="size-3.5" />
                   </button>
@@ -332,8 +457,11 @@ export function ResultsPage() {
           </div>
 
           <DndContext
+            id={DND_ID}
             sensors={sensors}
             collisionDetection={collisionDetection}
+            // скрытую инструкцию и живую область объявлений dnd-kit рендерит сам — даём им русский текст
+            accessibility={{ announcements, screenReaderInstructions }}
             onDragStart={clearInsertFeedback}
             onDragEnd={handleDragEnd}
           >
@@ -352,7 +480,9 @@ export function ResultsPage() {
                   key={team.id}
                   team={team}
                   index={index}
+                  teams={result.teams}
                   balance={report.balance.find((b) => b.teamId === team.id)}
+                  sizeBounds={report.sizeBounds}
                   participantsById={byId}
                   weightOf={(position) => weightOfPosition(position, settings)}
                   highlightedIds={matchIds}
@@ -363,9 +493,9 @@ export function ResultsPage() {
             </div>
           </DndContext>
 
-          <p className="text-center text-sm text-slate-400 dark:text-slate-500">
-            Перетащите участника на нужное место — в своей или другой команде; баланс и отчёт
-            пересчитаются мгновенно
+          <p className="text-center text-sm text-slate-500 dark:text-slate-400">
+            Перетащите участника за ручку на нужное место — в своей или другой команде — либо
+            выберите команду на карточке; баланс и отчёт пересчитаются мгновенно
           </p>
         </>
       ) : (
@@ -401,14 +531,18 @@ function IssuesBlock({
   settingsHint: boolean
 }) {
   return (
-    <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300">
+    <div
+      role="alert"
+      className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300"
+    >
       <p className="flex items-center gap-2 font-medium">
         <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
         Распределение сейчас невозможно:
       </p>
       <ul className="mt-1.5 list-inside list-disc space-y-0.5">
-        {issues.map((issue) => (
-          <li key={issue.message}>{issue.message}</li>
+        {/* ключ с индексом: одинаковые сообщения (два закрепления) не конфликтуют */}
+        {issues.map((issue, index) => (
+          <li key={`${index}-${issue.message}`}>{issue.message}</li>
         ))}
       </ul>
       {settingsHint && (
@@ -438,7 +572,11 @@ function EmptyState({
         <Dices className="size-8" />
       </div>
       <p className="mt-4 text-lg font-medium">
-        {ready ? 'Всё готово к жеребьёвке' : totalCount === 0 ? 'Пока некого распределять' : 'Все участники исключены'}
+        {ready
+          ? 'Всё готово к жеребьёвке'
+          : totalCount === 0
+            ? 'Пока некого распределять'
+            : 'Все участники исключены'}
       </p>
       <p className="mt-1 text-slate-500 dark:text-slate-400">
         {ready

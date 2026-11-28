@@ -45,9 +45,10 @@ export function draftSolution(
   let order: number[] = []
   const nextPick = (): number => {
     if (cursor >= order.length) {
-      order = round % 2 === 0
-        ? Array.from({ length: teamCount }, (_, i) => i)
-        : Array.from({ length: teamCount }, (_, i) => teamCount - 1 - i)
+      order =
+        round % 2 === 0
+          ? Array.from({ length: teamCount }, (_, i) => i)
+          : Array.from({ length: teamCount }, (_, i) => teamCount - 1 - i)
       round++
       cursor = 0
     }
@@ -98,7 +99,9 @@ function fits(sol: Solution, teamIndex: number, unit: Unit, targets: Optimizatio
   if (sol.teamSizes[teamIndex]! + unit.size > targets.maxSize) return false
   for (const cap of targets.levelCaps) {
     const positions = new Set<Position>(cap.positions)
-    const incoming = unit.memberIds.filter((id) => positions.has(targets.positionOf.get(id) as Position)).length
+    const incoming = unit.memberIds.filter((id) =>
+      positions.has(targets.positionOf.get(id) as Position),
+    ).length
     if (incoming === 0) continue
     const current = countPositionsInTeam(sol.teams[teamIndex]!, positions, targets.positionOf)
     if (current + incoming > cap.maxPerTeam) return false

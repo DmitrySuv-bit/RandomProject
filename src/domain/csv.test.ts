@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { FALLBACK_POSITION, parseParticipantsCsv, parsePositionValue } from './csv'
+import {
+  csvIncludedValue,
+  decodeCsvBytes,
+  FALLBACK_POSITION,
+  parseParticipantsCsv,
+  parsePositionValue,
+} from './csv'
 
 describe('parsePositionValue', () => {
   it.each([
@@ -13,6 +19,7 @@ describe('parsePositionValue', () => {
     ['Ведущий инженер программист', 'lead-engineer'],
     ['Главный инженер программист', 'chief-engineer'],
     ['  главный   инженер-программист  ', 'chief-engineer'],
+    ['Главный инженер-програмист', 'chief-engineer'],
   ])('распознаёт «%s» как %s', (raw, expected) => {
     expect(parsePositionValue(raw)).toBe(expected)
   })
@@ -22,6 +29,8 @@ describe('parsePositionValue', () => {
     ['шофёр', 'не уровень'],
     ['главный', 'неполное название'],
     ['директор', 'другой ранг'],
+    ['ГИП', 'сокращение не разбирается — станет своим рангом'],
+    ['старший инженер', 'без слова «программист»'],
   ])('не распознаёт «%s» (%s)', (raw) => {
     expect(parsePositionValue(raw)).toBeNull()
   })
@@ -73,7 +82,9 @@ describe('parseParticipantsCsv', () => {
   })
 
   it('обрабатывает CRLF и пустые строки', () => {
-    const result = parseParticipantsCsv('\r\nИванов Иван;программист\r\n\r\nПетр;инженер программист\r\n')
+    const result = parseParticipantsCsv(
+      '\r\nИванов Иван;программист\r\n\r\nПетр;инженер программист\r\n',
+    )
     expect(result.rows).toHaveLength(2)
   })
 
@@ -84,7 +95,9 @@ describe('parseParticipantsCsv', () => {
   })
 
   it('нераспознанный ранг собирается в unrecognizedRanks (вес неизвестен без колонки)', () => {
-    const result = parseParticipantsCsv('Иванов Иван;шофёр\nПетров Пётр;главный инженер программист')
+    const result = parseParticipantsCsv(
+      'Иванов Иван;шофёр\nПетров Пётр;главный инженер программист',
+    )
     expect(result.rows[0]).toEqual({ fullName: 'Иванов Иван', position: FALLBACK_POSITION })
     expect(result.unrecognizedRanks).toEqual([{ label: 'шофёр', weight: null }])
     expect(result.rows).toHaveLength(2)
@@ -127,7 +140,9 @@ describe('parseParticipantsCsv', () => {
   })
 
   it('кавычки по RFC: разделитель и кавычки внутри ячейки', () => {
-    const result = parseParticipantsCsv('ФИО;Ранг\n"Иванов; ""странный""";старший инженер программист')
+    const result = parseParticipantsCsv(
+      'ФИО;Ранг\n"Иванов; ""странный""";старший инженер программист',
+    )
     expect(result.rows[0]).toEqual({ fullName: 'Иванов; "странный"', position: 'senior-engineer' })
   })
 
@@ -141,5 +156,65 @@ describe('parseParticipantsCsv', () => {
     const result = parseParticipantsCsv('   \n\n')
     expect(result.rows).toHaveLength(0)
     expect(result.skippedLines).toBe(0)
+  })
+})
+
+describe('parseParticipantsCsv — колонка «Участвует» (резервная копия списка)', () => {
+  const customPositions = [{ id: 'lead', label: 'Тимлид', short: 'ТИМ', weight: 5 }]
+
+  it('флаг участия восстанавливается из колонки «да/нет»', () => {
+    const result = parseParticipantsCsv(
+      'ФИО;Ранг;Вес;Участвует\nИванов;Программист;1;нет\nПетров;Тимлид;5;да\n',
+      customPositions,
+    )
+    expect(result.rows).toEqual([
+      { fullName: 'Иванов', position: 'programmer', included: false },
+      { fullName: 'Петров', position: 'lead', included: true },
+    ])
+  })
+
+  it('английские «yes/no» и пустая ячейка понимаются; пустая — как «да»', () => {
+    const result = parseParticipantsCsv('ФИО;Участвует\nИванов;NO\nПетров;yes\nСидоров;')
+    expect(result.rows.map((row) => row.included)).toEqual([false, true, true])
+  })
+
+  it('без колонки «Участвует» флаг не проставляется — как раньше', () => {
+    expect(parseParticipantsCsv('Иванов').rows).toEqual([
+      { fullName: 'Иванов', position: 'programmer' },
+    ])
+  })
+
+  it('экспорт и импорт понимают флаг одинаково', () => {
+    expect(csvIncludedValue(true)).toBe('да')
+    expect(csvIncludedValue(false)).toBe('нет')
+    const result = parseParticipantsCsv(`ФИО;Участвует\nИванов;${csvIncludedValue(false)}`)
+    expect(result.rows[0]?.included).toBe(false)
+  })
+})
+
+describe('decodeCsvBytes — кодировка файла', () => {
+  /** Байты из hex-строки — без Buffer, его типов нет в tsconfig приложения */
+  const bytesOf = (hex: string): Uint8Array =>
+    Uint8Array.from(hex.match(/../g)!.map((pair) => Number.parseInt(pair, 16)))
+
+  /** «Петров Пётр Петрович;Программист» в Windows-1251 — так Excel в русской локали сохраняет «CSV» */
+  const cp1251 = (): Uint8Array =>
+    bytesOf('cfe5f2f0eee220cfb8f2f020cfe5f2f0eee2e8f73bcff0eee3f0e0ecece8f1f2')
+
+  it('UTF-8 читается как есть, BOM снимается', () => {
+    const bytes = new TextEncoder().encode('\uFEFFИванов;Программист')
+    expect(decodeCsvBytes(bytes)).toBe('Иванов;Программист')
+  })
+
+  it('Windows-1251 читается по-русски, а не кракозябрами', () => {
+    // чтение тех же байт «как UTF-8» (так делает File.text()) рвёт каждую букву
+    expect(new TextDecoder().decode(cp1251())).not.toContain('Петров')
+    expect(decodeCsvBytes(cp1251())).toBe('Петров Пётр Петрович;Программист')
+  })
+
+  it('файл из Excel проходит весь путь: байты → текст → участники без «мусорных» рангов', () => {
+    const result = parseParticipantsCsv(decodeCsvBytes(cp1251()))
+    expect(result.rows).toEqual([{ fullName: 'Петров Пётр Петрович', position: 'programmer' }])
+    expect(result.unrecognizedRanks).toEqual([])
   })
 })
