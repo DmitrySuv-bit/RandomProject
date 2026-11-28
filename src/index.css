@@ -27,6 +27,36 @@ html.dark {
   --chip-insert-ring: rgb(129 140 248 / 0.28);
 }
 
+/* Фон приложения: диагональный градиент + цветные свечения поверх.
+   body — чтобы не было полосы при overscroll, .app-shell — сам фон. */
+body {
+  background-color: rgb(238 242 255); /* indigo-50 */
+}
+
+html.dark body {
+  background-color: rgb(2 6 23); /* slate-950 */
+}
+
+.app-shell {
+  background-color: rgb(241 245 249);
+  background-image:
+    radial-gradient(70rem 45rem at 0% -12%, rgb(99 102 241 / 0.28), transparent 65%),
+    radial-gradient(60rem 40rem at 100% -8%, rgb(168 85 247 / 0.22), transparent 65%),
+    radial-gradient(50rem 35rem at 80% 110%, rgb(6 182 212 / 0.12), transparent 65%),
+    linear-gradient(160deg, rgb(238 242 255) 0%, rgb(248 250 252) 45%, rgb(245 243 255) 100%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+html.dark .app-shell {
+  background-color: rgb(2 6 23);
+  background-image:
+    radial-gradient(70rem 45rem at 0% -12%, rgb(79 70 229 / 0.42), transparent 65%),
+    radial-gradient(60rem 40rem at 100% -8%, rgb(147 51 234 / 0.32), transparent 65%),
+    radial-gradient(50rem 35rem at 80% 110%, rgb(6 182 212 / 0.14), transparent 65%),
+    linear-gradient(160deg, rgb(2 6 23) 0%, rgb(8 13 30) 50%, rgb(20 14 46) 100%);
+}
+
 /* Анимация вставки перенесённой карточки участника: мягкая посадка и затухающая подсветка */
 @keyframes chip-insert {
   0% {

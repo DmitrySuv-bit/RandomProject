@@ -30,7 +30,7 @@ export default function App() {
   }, [activeTab])
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
+    <div className="app-shell min-h-screen text-slate-900 transition-colors dark:text-slate-100">
       <Header />
       <main className="mx-auto max-w-7xl px-4 py-6">
         <Suspense fallback={<PageFallback />}>
