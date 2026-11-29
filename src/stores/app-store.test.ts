@@ -416,7 +416,7 @@ describe('пользовательские ранги', () => {
   })
 })
 
-describe('удаление и восстановление дефолтных рангов', () => {
+describe('удаление дефолтных рангов', () => {
   it('removeBuiltinPosition удаляет свободный дефолтный ранг, но блокирует используемый', () => {
     const personId = useAppStore
       .getState()
@@ -433,19 +433,23 @@ describe('удаление и восстановление дефолтных р
     expect(useAppStore.getState().removeBuiltinPosition('programmer')).toBe(true)
   })
 
-  it('resetDefaultPositions восстанавливает удалённые дефолтные ранги и их веса', () => {
+  it('удалённый дефолтный ранг можно вернуть только как свой — с тем же названием', () => {
     useAppStore.getState().setWeight('engineer', 9)
     useAppStore.getState().removeBuiltinPosition('programmer')
-    useAppStore.getState().removeBuiltinPosition('chief-engineer')
-    useAppStore.getState().addCustomPosition('Тимлид', 7)
 
-    useAppStore.getState().resetDefaultPositions()
+    const id = useAppStore.getState().addCustomPosition('Программист', 1)
 
+    expect(id).toBeTruthy()
     const { settings } = useAppStore.getState()
-    expect(settings.removedBuiltinPositions).toEqual([])
-    expect(settings.weights['engineer']).toBe(2)
-    // Пользовательский ранг при сбросе дефолтов сохраняется
+    expect(settings.removedBuiltinPositions).toEqual(['programmer'])
     expect(settings.customPositions).toHaveLength(1)
+    expect(settings.customPositions[0]).toMatchObject({ id, label: 'Программист', weight: 1 })
+    // в списке один «Программист» — уже как свой ранг
+    expect(resolvePositions(settings).filter((p) => p.label === 'Программист')).toEqual([
+      { id, label: 'Программист', short: 'ПРО', weight: 1, builtin: false },
+    ])
+    // веса остальных дефолтных рангов не трогаются
+    expect(settings.weights['engineer']).toBe(9)
   })
 
   it('при удалении всех рангов участнику доступен скрытый God с весом 100', () => {

@@ -114,8 +114,6 @@ interface AppState {
   setWeight: (position: BuiltinPosition, weight: number) => void
   /** Удаляет встроенный ранг из настроек (false — используется участниками или правилами) */
   removeBuiltinPosition: (position: BuiltinPosition) => boolean
-  /** Восстанавливает встроенные ранги и сбрасывает их веса к значениям по умолчанию (1–5) */
-  resetDefaultPositions: () => void
   /** Добавляет пользовательский ранг, возвращает id (undefined — пустое или занятое название) */
   addCustomPosition: (label: string, weight: number) => string | undefined
   /** Меняет вес пользовательского ранга */
@@ -607,16 +605,6 @@ export const useAppStore = create<AppState>()(
           },
         }))
         return true
-      },
-
-      resetDefaultPositions: () => {
-        set((state) => ({
-          settings: {
-            ...state.settings,
-            weights: { ...DEFAULT_WEIGHTS },
-            removedBuiltinPositions: [],
-          },
-        }))
       },
 
       addCustomPosition: (label, weight) => {

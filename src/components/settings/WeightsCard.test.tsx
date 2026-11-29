@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { WeightsCard } from './WeightsCard'
+import { POSITION_IDS } from '@/domain/positions'
 import { useAppStore } from '@/stores/app-store'
 import { setupUiTests } from '@/test/ui'
 
@@ -94,5 +95,58 @@ describe('WeightsCard', () => {
       'title',
       'Такой ранг уже есть',
     )
+  })
+
+  it('дефолтные и свои ранги — в одном списке, без кнопки «По умолчанию» и раздела «Свои ранги»', () => {
+    state().addCustomPosition('Тимлид', 3)
+    render(<WeightsCard />)
+
+    expect(screen.queryByRole('button', { name: /По умолчанию/ })).toBeNull()
+    expect(screen.queryByText('Свои ранги')).toBeNull()
+    // и дефолтный, и свой ранг — в одном списке, с одинаковыми элементами управления
+    const builtin = screen.getByText('Программист').closest('div')!
+    const custom = screen.getByText('Тимлид').closest('div')!
+    expect(builtin.parentElement).toBe(custom.parentElement)
+    for (const label of ['Программист', 'Тимлид']) {
+      expect(screen.getByRole('spinbutton', { name: `Вес ранга ${label}` })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: `Удалить ранг ${label}` })).toBeEnabled()
+    }
+  })
+
+  it('вес своего ранга правится на месте', () => {
+    state().addCustomPosition('Тимлид', 3)
+    render(<WeightsCard />)
+
+    const weight = screen.getByRole('spinbutton', { name: 'Вес ранга Тимлид' })
+    fireEvent.change(weight, { target: { value: '7' } })
+    fireEvent.blur(weight)
+
+    expect(state().settings.customPositions[0]!.weight).toBe(7)
+  })
+
+  it('когда удалены все ранги, остаётся подсказка и форма добавления', () => {
+    for (const id of POSITION_IDS) state().removeBuiltinPosition(id)
+    render(<WeightsCard />)
+
+    expect(screen.getByText(/Все ранги удалены/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Удалить ранг/ })).toBeNull()
+    // форма добавления на месте и работает
+    fireEvent.change(screen.getByRole('textbox', { name: 'Название нового ранга' }), {
+      target: { value: 'QA' },
+    })
+    expect(screen.getByRole('button', { name: 'Добавить' })).toBeEnabled()
+  })
+
+  it('удалённый дефолтный ранг можно добавить снова — уже как свой', () => {
+    state().removeBuiltinPosition('programmer')
+    render(<WeightsCard />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Название нового ранга' }), {
+      target: { value: 'Программист' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить' }))
+
+    expect(state().settings.customPositions).toHaveLength(1)
+    expect(state().settings.customPositions[0]).toMatchObject({ label: 'Программист' })
   })
 })

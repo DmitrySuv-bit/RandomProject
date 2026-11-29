@@ -494,7 +494,7 @@ export function RuleBuilder() {
         )}
         {needsPositions && availablePositions.length === 0 && (
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Нет доступных рангов — добавьте или восстановите их в блоке «Веса рангов» выше.
+            Нет доступных рангов — добавьте их в блоке «Веса рангов» выше.
           </p>
         )}
         {needsParticipants && !enoughParticipants && (
