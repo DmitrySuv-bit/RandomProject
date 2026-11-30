@@ -1,0 +1,2644 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Рандомайзер команд — презентация</title>
+    <style>
+      :root {
+        --font:
+          ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans',
+          sans-serif;
+        --mono: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, 'Liberation Mono', monospace;
+        --stage-w: 1280px;
+        --stage-h: 720px;
+
+        /* тёмная тема — по умолчанию */
+        --text: #e6eaf2;
+        --muted: #9aa5bd;
+        --accent: #818cf8;
+        --accent-strong: #6366f1;
+        --accent-soft: rgba(129, 140, 248, 0.14);
+        --card: rgba(148, 163, 184, 0.08);
+        --card-border: rgba(148, 163, 184, 0.22);
+        --card-solid: #101a33;
+        --ok: #34d399;
+        --ok-soft: rgba(16, 185, 129, 0.14);
+        --warn: #fbbf24;
+        --warn-soft: rgba(245, 158, 11, 0.14);
+        --bad: #f87171;
+        --bad-soft: rgba(239, 68, 68, 0.14);
+        --code-bg: #0b1228;
+        --code-border: rgba(129, 140, 248, 0.28);
+        --shot-border: rgba(255, 255, 255, 0.14);
+        --shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.85);
+        --chrome-bg: #0f172a;
+        --chrome-border: #1e293b;
+        --chrome-url: #1e293b;
+        color-scheme: dark;
+      }
+
+      html[data-theme='light'] {
+        --text: #0f172a;
+        --muted: #5b6780;
+        --accent: #4f46e5;
+        --accent-strong: #4f46e5;
+        --accent-soft: rgba(79, 70, 229, 0.1);
+        --card: rgba(255, 255, 255, 0.82);
+        --card-border: #dbe2ee;
+        --card-solid: #ffffff;
+        --ok: #059669;
+        --ok-soft: rgba(16, 185, 129, 0.12);
+        --warn: #d97706;
+        --warn-soft: rgba(245, 158, 11, 0.14);
+        --bad: #dc2626;
+        --bad-soft: rgba(239, 68, 68, 0.1);
+        --shot-border: rgba(15, 23, 42, 0.14);
+        --shadow: 0 30px 60px -32px rgba(15, 23, 42, 0.45);
+        --chrome-bg: #e9edf5;
+        --chrome-border: #d3dae6;
+        --chrome-url: #ffffff;
+        color-scheme: light;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+
+      body {
+        font-family: var(--font);
+        color: var(--text);
+        overflow: hidden;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+        background-color: rgb(2 6 23);
+        background-image:
+          radial-gradient(70rem 45rem at 0% -12%, rgb(79 70 229 / 0.42), transparent 65%),
+          radial-gradient(60rem 40rem at 100% -8%, rgb(147 51 234 / 0.32), transparent 65%),
+          radial-gradient(50rem 35rem at 80% 110%, rgb(6 182 212 / 0.14), transparent 65%),
+          linear-gradient(160deg, rgb(2 6 23) 0%, rgb(8 13 30) 50%, rgb(20 14 46) 100%);
+        background-attachment: fixed;
+      }
+
+      html[data-theme='light'] body {
+        background-color: rgb(241 245 249);
+        background-image:
+          radial-gradient(70rem 45rem at 0% -12%, rgb(99 102 241 / 0.28), transparent 65%),
+          radial-gradient(60rem 40rem at 100% -8%, rgb(168 85 247 / 0.22), transparent 65%),
+          radial-gradient(50rem 35rem at 80% 110%, rgb(6 182 212 / 0.12), transparent 65%),
+          linear-gradient(160deg, rgb(238 242 255) 0%, rgb(248 250 252) 45%, rgb(245 243 255) 100%);
+      }
+
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+
+      .i {
+        width: 1em;
+        height: 1em;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        vertical-align: -0.14em;
+      }
+
+      /* ───────── сцена ───────── */
+      .viewport {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+      }
+      .deck {
+        position: relative;
+        width: var(--stage-w);
+        height: var(--stage-h);
+        transform-origin: center center;
+      }
+      .cell {
+        position: absolute;
+        inset: 0;
+      }
+      .slide {
+        position: absolute;
+        inset: 0;
+        padding: 44px 64px 72px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        opacity: 0;
+        visibility: hidden;
+        transform: translateX(28px);
+        transition:
+          opacity 0.35s ease,
+          transform 0.35s ease,
+          visibility 0s linear 0.35s;
+      }
+      /* последний блок занимает оставшуюся высоту и центрируется по вертикали */
+      .slide > .cols:last-child,
+      .fill {
+        flex: 1 1 auto;
+        align-content: center;
+      }
+      .cell.current .slide {
+        opacity: 1;
+        visibility: visible;
+        transform: none;
+        transition-delay: 0s;
+      }
+      .cell > .notes {
+        display: none;
+      }
+
+      [data-frag] {
+        opacity: 0;
+        transform: translateY(12px);
+        transition:
+          opacity 0.4s ease,
+          transform 0.4s ease;
+      }
+      [data-frag].on {
+        opacity: 1;
+        transform: none;
+      }
+      body.overview [data-frag] {
+        opacity: 1 !important;
+        transform: none !important;
+      }
+
+      /* ───────── типографика ───────── */
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 62px;
+        line-height: 1.06;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+      }
+      h2 {
+        font-size: 36px;
+        line-height: 1.15;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+      }
+      h3 {
+        font-size: 20px;
+        line-height: 1.25;
+        font-weight: 700;
+      }
+      .kicker {
+        font-size: 13.5px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-bottom: 10px;
+      }
+      .sub {
+        font-size: 21px;
+        line-height: 1.45;
+        color: var(--muted);
+      }
+      .lead {
+        font-size: 19px;
+        line-height: 1.5;
+        color: var(--muted);
+        margin-top: 8px;
+      }
+      .head {
+        margin-bottom: 24px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .accent {
+        color: var(--accent);
+      }
+
+      /* ───────── раскладка ───────── */
+      .cols {
+        display: grid;
+        gap: 28px;
+        align-items: center;
+        min-height: 0;
+      }
+      .g2 {
+        grid-template-columns: 1fr 1fr;
+      }
+      .stack {
+        display: grid;
+        gap: 14px;
+        align-content: start;
+      }
+      .card {
+        position: relative;
+        background: var(--card);
+        border: 1px solid var(--card-border);
+        border-radius: 18px;
+        padding: 18px 20px;
+      }
+      .card h3 {
+        margin-bottom: 6px;
+      }
+      .card p {
+        color: var(--muted);
+        font-size: 16px;
+        line-height: 1.45;
+      }
+      .ic {
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 23px;
+        margin-bottom: 12px;
+      }
+      .ic.ok {
+        background: var(--ok-soft);
+        color: var(--ok);
+      }
+      .ic.warn {
+        background: var(--warn-soft);
+        color: var(--warn);
+      }
+      .ic.bad {
+        background: var(--bad-soft);
+        color: var(--bad);
+      }
+      /* карточка с иконкой слева от заголовка и текста */
+      .card.h {
+        display: grid;
+        grid-template-columns: 48px 1fr;
+        column-gap: 16px;
+        align-items: center;
+        padding: 16px 20px;
+      }
+      .card.h .ic {
+        grid-row: 1 / span 2;
+        margin-bottom: 0;
+      }
+      .card.h h3 {
+        align-self: end;
+      }
+      .card.h p {
+        align-self: start;
+      }
+      .bullets {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 13px;
+      }
+      .bullets li {
+        display: grid;
+        grid-template-columns: 26px 1fr;
+        gap: 10px;
+        font-size: 18px;
+        line-height: 1.42;
+        align-items: start;
+      }
+      .bullets .i {
+        color: var(--ok);
+        font-size: 21px;
+        margin-top: 2px;
+      }
+      .bullets b,
+      .card b,
+      .step b {
+        font-weight: 700;
+        color: var(--text);
+      }
+      .bullets li > span {
+        color: var(--muted);
+      }
+      .bullets li b {
+        color: var(--text);
+      }
+      .kbd {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 6px;
+        border: 1px solid var(--card-border);
+        background: var(--card);
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: var(--text);
+        font-family: var(--font);
+        white-space: nowrap;
+      }
+
+      /* ───────── снимки экрана ───────── */
+      .win {
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid var(--shot-border);
+        box-shadow: var(--shadow);
+        background: var(--chrome-bg);
+      }
+      .win .bar {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        height: 32px;
+        padding: 0 12px;
+        border-bottom: 1px solid var(--chrome-border);
+      }
+      .win .bar i {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: #f87171;
+      }
+      .win .bar i:nth-child(2) {
+        background: #fbbf24;
+      }
+      .win .bar i:nth-child(3) {
+        background: #34d399;
+      }
+      .win .bar .url {
+        margin-left: 10px;
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 22px;
+        padding: 0 10px;
+        border-radius: 7px;
+        background: var(--chrome-url);
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .win .body {
+        position: relative;
+        aspect-ratio: var(--ar, 1440 / 1000);
+        overflow: hidden;
+        background: #f8fafc;
+        line-height: 0;
+      }
+      .win .body img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .shot {
+        position: relative;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid var(--shot-border);
+        box-shadow: var(--shadow);
+        background: #f8fafc;
+        line-height: 0;
+      }
+      .shot img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .mark {
+        position: absolute;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--accent-strong);
+        color: #fff;
+        font-weight: 700;
+        font-size: 15px;
+        line-height: 1;
+        display: grid;
+        place-items: center;
+        box-shadow:
+          0 0 0 4px rgba(99, 102, 241, 0.28),
+          0 6px 14px rgba(0, 0, 0, 0.35);
+        transform: translate(-50%, -50%);
+      }
+      .legend {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 14px;
+      }
+      .legend li {
+        display: grid;
+        grid-template-columns: 28px 1fr;
+        gap: 12px;
+        font-size: 16.5px;
+        line-height: 1.4;
+        color: var(--muted);
+        align-items: start;
+      }
+      .legend .n {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--accent-strong);
+        color: #fff;
+        font-weight: 700;
+        font-size: 15px;
+        display: grid;
+        place-items: center;
+      }
+      .legend b {
+        color: var(--text);
+      }
+
+      /* ───────── код ───────── */
+      .code {
+        background: var(--code-bg);
+        color: #dbe3f5;
+        border-radius: 14px;
+        padding: 14px 18px;
+        font-family: var(--mono);
+        font-size: 16px;
+        line-height: 1.65;
+        border: 1px solid var(--code-border);
+        white-space: pre;
+        overflow: hidden;
+      }
+      .code .hd {
+        color: #8e9bb5;
+      }
+      .code .new {
+        color: #fbbf24;
+        font-weight: 600;
+      }
+      .code .typo {
+        color: #f9a8d4;
+        text-decoration: underline wavy #f472b6 1.5px;
+        text-underline-offset: 3px;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 11px;
+        border-radius: 999px;
+        border: 1px solid var(--card-border);
+        background: var(--card);
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text);
+        white-space: nowrap;
+      }
+      .pill .i {
+        color: var(--accent);
+      }
+
+      /* ───────── отдельные слайды ───────── */
+      /* титул */
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 20px;
+        font-weight: 700;
+      }
+      .brand .logo {
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        display: grid;
+        place-items: center;
+        background: var(--accent-strong);
+        color: #fff;
+        font-size: 21px;
+        box-shadow: 0 8px 20px -8px rgba(99, 102, 241, 0.9);
+      }
+      .s-title h1 {
+        margin-top: 92px;
+        max-width: 720px;
+      }
+      .s-title .sub {
+        margin-top: 22px;
+        max-width: 560px;
+      }
+      .hero {
+        position: absolute;
+        right: -70px;
+        top: 26px;
+        width: 640px;
+        transform: perspective(1500px) rotateY(-13deg) rotateX(3deg);
+        transform-origin: right center;
+      }
+      .hero img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 18px;
+        box-shadow: 0 0 90px 10px rgba(99, 102, 241, 0.25);
+        mask-image:
+          linear-gradient(to right, transparent 0%, #000 50%),
+          linear-gradient(to bottom, #000 68%, transparent 100%);
+        mask-composite: intersect;
+      }
+      html[data-theme='light'] .hero img {
+        box-shadow: 0 0 90px 10px rgba(99, 102, 241, 0.3);
+      }
+      .foot {
+        position: absolute;
+        left: 64px;
+        bottom: 30px;
+        font-size: 14px;
+        color: var(--muted);
+        display: flex;
+        gap: 14px;
+        align-items: center;
+      }
+      .keys {
+        position: absolute;
+        left: 64px;
+        bottom: 60px;
+        font-size: 12.5px;
+        color: var(--muted);
+        display: flex;
+        gap: 14px;
+        align-items: center;
+      }
+
+      /* проблема */
+      .grid22 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+      .punch {
+        margin-top: 18px;
+        padding: 16px 22px;
+        border-radius: 16px;
+        font-size: 20px;
+        line-height: 1.4;
+        background: var(--accent-soft);
+        border: 1px solid var(--accent-strong);
+      }
+
+      /* три шага */
+      .steps3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 30px;
+        position: relative;
+      }
+      .step3 {
+        position: relative;
+      }
+      .step3 .win {
+        margin-bottom: 16px;
+      }
+      .step3 .t {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+      }
+      .step3 .n {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        flex: none;
+        display: grid;
+        place-items: center;
+        background: var(--accent-strong);
+        color: #fff;
+        font-weight: 800;
+        font-size: 17px;
+      }
+      .step3 p {
+        font-size: 16.5px;
+        line-height: 1.45;
+        color: var(--muted);
+        margin-top: 3px;
+      }
+      .step3:not(:last-child)::after {
+        content: '';
+        position: absolute;
+        right: -22px;
+        top: 100px;
+        width: 12px;
+        height: 12px;
+        border-top: 2.5px solid var(--accent);
+        border-right: 2.5px solid var(--accent);
+        transform: rotate(45deg);
+      }
+
+      /* правила */
+      .rules {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+      }
+      .rule {
+        padding: 16px 16px 14px;
+        min-height: 176px;
+      }
+      .rule .ic {
+        width: 38px;
+        height: 38px;
+        font-size: 20px;
+        margin-bottom: 10px;
+      }
+      .rule h3 {
+        font-size: 17.5px;
+        margin-bottom: 5px;
+      }
+      .rule p {
+        font-size: 14.5px;
+        line-height: 1.4;
+      }
+
+      /* график */
+      .chart {
+        padding: 26px 26px 20px;
+      }
+      .groups {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 36px;
+      }
+      .group {
+        position: relative;
+        height: 250px;
+        display: flex;
+        align-items: flex-end;
+        gap: 12px;
+        padding: 30px 10px 0;
+        border-bottom: 2px solid var(--card-border);
+      }
+      .group .label {
+        position: absolute;
+        left: 0;
+        top: -2px;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .group .ideal {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 79.8%;
+        border-top: 1.5px dashed var(--accent);
+        opacity: 0.9;
+      }
+      .group .ideal::after {
+        content: 'идеал 20,75';
+        position: absolute;
+        right: 0;
+        top: -19px;
+        font-size: 11.5px;
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .bar {
+        flex: 1;
+        position: relative;
+        border-radius: 7px 7px 2px 2px;
+        background: var(--c, var(--accent-strong));
+      }
+      .bar b {
+        position: absolute;
+        top: -26px;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--text);
+      }
+      .bar.naive {
+        --c: linear-gradient(180deg, #fb923c, #f97316);
+      }
+      .bar.opt {
+        --c: linear-gradient(180deg, #6366f1, #4f46e5);
+      }
+      .spread {
+        margin-top: 10px;
+        font-size: 15px;
+        color: var(--muted);
+        text-align: center;
+      }
+      .spread b {
+        font-size: 22px;
+        margin-right: 4px;
+      }
+      .spread.bad b {
+        color: #fb923c;
+      }
+      .spread.ok b {
+        color: var(--accent);
+      }
+      .stat {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 16px;
+        align-items: center;
+        padding: 14px 18px;
+      }
+      .stat .v {
+        font-size: 40px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--accent);
+        line-height: 1;
+        white-space: nowrap;
+      }
+      .stat .v.ok {
+        color: var(--ok);
+      }
+      .stat p {
+        font-size: 15.5px;
+      }
+
+      /* конвейер */
+      .pipe {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+      }
+      .step {
+        position: relative;
+        padding: 16px 16px 14px;
+      }
+      .step .n {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-bottom: 6px;
+      }
+      .step h3 {
+        font-size: 17.5px;
+        margin-bottom: 6px;
+      }
+      .step p {
+        font-size: 14.5px;
+        line-height: 1.4;
+        color: var(--muted);
+      }
+      .step:not(:last-child)::after {
+        content: '';
+        position: absolute;
+        right: -13px;
+        top: 50%;
+        width: 9px;
+        height: 9px;
+        border-top: 2px solid var(--accent);
+        border-right: 2px solid var(--accent);
+        transform: translateY(-50%) rotate(45deg);
+      }
+      .strip {
+        margin-top: 18px;
+        padding: 14px 20px;
+        border-radius: 14px;
+        font-size: 16.5px;
+        line-height: 1.4;
+        background: var(--card);
+        border: 1px solid var(--card-border);
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .strip .i {
+        color: var(--accent);
+        font-size: 22px;
+      }
+
+      /* архитектура */
+      .arch {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+      }
+      .arch .box {
+        padding: 12px 12px 10px;
+        border-radius: 14px;
+        background: var(--card);
+        border: 1px solid var(--card-border);
+        position: relative;
+      }
+      .arch .box code {
+        display: block;
+        font-family: var(--mono);
+        font-size: 14.5px;
+        color: var(--accent);
+        margin-bottom: 5px;
+      }
+      .arch .box span {
+        font-size: 14px;
+        line-height: 1.4;
+        color: var(--muted);
+      }
+      .arch .box:not(:last-child)::after {
+        content: '';
+        position: absolute;
+        right: -10px;
+        top: 50%;
+        width: 7px;
+        height: 7px;
+        border-top: 2px solid var(--accent);
+        border-right: 2px solid var(--accent);
+        transform: translateY(-50%) rotate(45deg);
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .themes {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .themes img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border-radius: 8px;
+        border: 1px solid var(--shot-border);
+      }
+
+      /* QR */
+      .qr {
+        width: 230px;
+        height: 230px;
+        padding: 14px;
+        border-radius: 20px;
+        background: #fff;
+        display: grid;
+        place-items: center;
+        box-shadow: var(--shadow);
+      }
+      .qr svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .qr path {
+        fill: #0f172a;
+      }
+      .try {
+        display: grid;
+        gap: 12px;
+      }
+      .try li {
+        display: grid;
+        grid-template-columns: 30px 1fr;
+        gap: 12px;
+        font-size: 18px;
+        line-height: 1.4;
+        align-items: start;
+        color: var(--muted);
+      }
+      .try .n {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-weight: 800;
+        font-size: 15px;
+      }
+
+      /* ───────── интерфейс презентации ───────── */
+      .progress {
+        position: fixed;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 3px;
+        z-index: 30;
+        pointer-events: none;
+      }
+      .progress .bar {
+        height: 100%;
+        width: 0;
+        background: linear-gradient(90deg, #6366f1, #a855f7, #22d3ee);
+        transition: width 0.3s ease;
+      }
+      .counter {
+        position: fixed;
+        left: 18px;
+        bottom: 18px;
+        font-size: 13px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+        z-index: 30;
+        user-select: none;
+      }
+      .hud {
+        position: fixed;
+        right: 18px;
+        bottom: 16px;
+        display: flex;
+        gap: 8px;
+        z-index: 30;
+        transition: opacity 0.3s;
+      }
+      .hud.idle {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .hud button {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        border: 1px solid var(--card-border);
+        background: color-mix(in srgb, var(--card-solid) 80%, transparent);
+        color: var(--text);
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+        font-size: 19px;
+        backdrop-filter: blur(8px);
+        transition:
+          border-color 0.15s,
+          color 0.15s,
+          transform 0.15s;
+      }
+      .hud button:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+        transform: translateY(-1px);
+      }
+      .hud button[aria-pressed='true'] {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .hint {
+        position: fixed;
+        left: 50%;
+        top: 14px;
+        transform: translateX(-50%);
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--card-solid) 85%, transparent);
+        border: 1px solid var(--card-border);
+        color: var(--muted);
+        font-size: 13px;
+        z-index: 30;
+        opacity: 0;
+        transition: opacity 0.3s;
+        pointer-events: none;
+        backdrop-filter: blur(8px);
+      }
+      .hint.show {
+        opacity: 1;
+      }
+      .notes-panel {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 34vh;
+        overflow: auto;
+        padding: 16px 28px 20px;
+        background: color-mix(in srgb, var(--card-solid) 96%, transparent);
+        border-top: 1px solid var(--card-border);
+        backdrop-filter: blur(12px);
+        font-size: 15.5px;
+        line-height: 1.55;
+        z-index: 25;
+        display: none;
+      }
+      .notes-panel .t {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-bottom: 6px;
+      }
+      body.notes .notes-panel {
+        display: block;
+        /* панель занимает ровно нижние 30% экрана */
+        min-height: 30vh;
+        /* не заезжаем под кнопки управления справа */
+        padding-right: 312px;
+      }
+      body.notes .counter {
+        display: none;
+      }
+      body.notes .viewport {
+        bottom: 30vh;
+      }
+      /* слайд выше панели заметок: масштаб от верхнего края, чтобы не уезжал вниз */
+      body.notes .deck {
+        transform-origin: center top;
+      }
+      .counter,
+      .hud,
+      .progress {
+        transition: opacity 0.3s;
+      }
+      body.cursor-hidden .counter,
+      body.cursor-hidden .hud {
+        opacity: 0;
+        pointer-events: none;
+      }
+      body.cursor-hidden {
+        cursor: none;
+      }
+
+      /* режим обзора */
+      body.overview {
+        overflow: auto;
+      }
+      body.overview .viewport {
+        position: static;
+        display: block;
+        padding: 60px 40px 90px;
+        /* сбрасываем центрирование из базового правила — иначе сетка сжимается в одну колонку */
+        justify-items: stretch;
+        align-items: stretch;
+      }
+      body.overview .deck {
+        width: auto;
+        height: auto;
+        transform: none !important;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, 320px);
+        gap: 22px;
+        justify-content: center;
+      }
+      body.overview .cell {
+        position: relative;
+        inset: auto;
+        width: 320px;
+        height: 180px;
+        border-radius: 10px;
+        overflow: hidden;
+        cursor: pointer;
+        border: 2px solid var(--card-border);
+        background: var(--card-solid);
+        transition:
+          border-color 0.15s,
+          transform 0.15s;
+      }
+      body.overview .cell:hover {
+        border-color: var(--accent);
+        transform: translateY(-2px);
+      }
+      body.overview .cell.current {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-soft);
+      }
+      body.overview .cell .slide {
+        visibility: visible;
+        opacity: 1;
+        transform: scale(0.25);
+        transform-origin: 0 0;
+        width: var(--stage-w);
+        height: var(--stage-h);
+        inset: auto;
+        top: 0;
+        left: 0;
+      }
+      body.overview .cell::after {
+        content: attr(data-n);
+        position: absolute;
+        right: 8px;
+        bottom: 6px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #fff;
+        background: rgba(15, 23, 42, 0.75);
+        border-radius: 6px;
+        padding: 1px 7px;
+        pointer-events: none;
+      }
+
+      /* печать: каждый слайд — отдельная страница */
+      @media print {
+        @page {
+          size: 1280px 720px;
+          margin: 0;
+        }
+        /* на бумаге и в PDF — светлая тема, чтобы не зависеть от «фонов» в диалоге печати */
+        html[data-theme] {
+          --text: #0f172a;
+          --muted: #5b6780;
+          --accent: #4f46e5;
+          --accent-strong: #4f46e5;
+          --accent-soft: rgba(79, 70, 229, 0.1);
+          --card: rgba(255, 255, 255, 0.82);
+          --card-border: #dbe2ee;
+          --card-solid: #ffffff;
+          --ok: #059669;
+          --ok-soft: rgba(16, 185, 129, 0.12);
+          --warn: #d97706;
+          --warn-soft: rgba(245, 158, 11, 0.14);
+          --bad: #dc2626;
+          --bad-soft: rgba(239, 68, 68, 0.1);
+          --shot-border: rgba(15, 23, 42, 0.14);
+          --shadow: 0 30px 60px -32px rgba(15, 23, 42, 0.45);
+          --chrome-bg: #e9edf5;
+          --chrome-border: #d3dae6;
+          --chrome-url: #ffffff;
+          color-scheme: light;
+        }
+        html,
+        body {
+          height: auto;
+          overflow: visible;
+          background: #eef2f9 !important;
+        }
+        .viewport {
+          position: static;
+          display: block;
+        }
+        .deck {
+          width: auto;
+          height: auto;
+          transform: none !important;
+          display: block;
+        }
+        .cell {
+          position: relative;
+          inset: auto;
+          width: var(--stage-w);
+          height: var(--stage-h);
+          break-after: page;
+          page-break-after: always;
+        }
+        .slide {
+          visibility: visible;
+          opacity: 1;
+          transform: none;
+          overflow: hidden;
+        }
+        [data-frag] {
+          opacity: 1 !important;
+          transform: none !important;
+        }
+        .hud,
+        .counter,
+        .progress,
+        .notes-panel,
+        .hint,
+        .keys {
+          display: none !important;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .slide,
+        [data-frag],
+        .hud button,
+        .progress .bar {
+          transition: none;
+        }
+      }
+    </style>
+    <script>
+      // тема применяется до первой отрисовки, чтобы не было вспышки
+      try {
+        const saved = localStorage.getItem('presentation-theme')
+        if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved
+      } catch {
+        /* localStorage недоступен — остаётся тёмная тема */
+      }
+    </script>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none" aria-hidden="true">
+      <symbol id="i-dices" viewBox="0 0 24 24">
+        <rect width="12" height="12" x="2" y="10" rx="2" ry="2" />
+        <path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-3.58-3.58a2.24 2.24 0 0 0-3 0L9.34 8.42" />
+        <path d="M6 14h.01" />
+        <path d="M10 18h.01" />
+        <path d="M15 18h3" />
+        <path d="M18 15v3" />
+      </symbol>
+      <symbol id="i-users" viewBox="0 0 24 24">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+      </symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24">
+        <line x1="21" x2="14" y1="4" y2="4" />
+        <line x1="10" x2="3" y1="4" y2="4" />
+        <line x1="21" x2="12" y1="12" y2="12" />
+        <line x1="8" x2="3" y1="12" y2="12" />
+        <line x1="21" x2="16" y1="20" y2="20" />
+        <line x1="12" x2="3" y1="20" y2="20" />
+        <line x1="14" x2="14" y1="2" y2="6" />
+        <line x1="8" x2="8" y1="10" y2="14" />
+        <line x1="16" x2="16" y1="18" y2="22" />
+      </symbol>
+      <symbol id="i-trophy" viewBox="0 0 24 24">
+        <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+        <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+        <path d="M4 22h16" />
+        <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+        <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+        <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+      <symbol id="i-arrow-right" viewBox="0 0 24 24">
+        <path d="M5 12h14" />
+        <path d="m12 5 7 7-7 7" />
+      </symbol>
+      <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <polyline points="7 10 12 15 17 10" />
+        <line x1="12" x2="12" y1="15" y2="3" />
+      </symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <polyline points="17 8 12 3 7 8" />
+        <line x1="12" x2="12" y1="3" y2="15" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="8" />
+        <path d="m21 21-4.3-4.3" />
+      </symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24">
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+      </symbol>
+      <symbol id="i-file" viewBox="0 0 24 24">
+        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+        <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+      </symbol>
+      <symbol id="i-sheet" viewBox="0 0 24 24">
+        <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z" />
+        <path d="M8 13h2" />
+        <path d="M14 13h2" />
+        <path d="M8 17h2" />
+        <path d="M14 17h2" />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+        <path d="m9 12 2 2 4-4" />
+      </symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2" />
+        <path d="M12 20v2" />
+        <path d="m4.93 4.93 1.41 1.41" />
+        <path d="m17.66 17.66 1.41 1.41" />
+        <path d="M2 12h2" />
+        <path d="M20 12h2" />
+        <path d="m6.34 17.66-1.41 1.41" />
+        <path d="m19.07 4.93-1.41 1.41" />
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></symbol>
+      <symbol id="i-keyboard" viewBox="0 0 24 24">
+        <path d="M10 8h.01" />
+        <path d="M12 12h.01" />
+        <path d="M14 8h.01" />
+        <path d="M16 12h.01" />
+        <path d="M18 8h.01" />
+        <path d="M6 8h.01" />
+        <path d="M7 16h10" />
+        <path d="M8 12h.01" />
+        <rect width="20" height="16" x="2" y="4" rx="2" />
+      </symbol>
+      <symbol id="i-hand" viewBox="0 0 24 24">
+        <path d="M9 11.5V4a1.5 1.5 0 0 1 3 0v6" />
+        <path d="M12 10V3.5a1.5 1.5 0 0 1 3 0V10" />
+        <path d="M15 10.5V5a1.5 1.5 0 0 1 3 0v8.5a7 7 0 0 1-7 7h-.5c-2 0-3.5-1-4.7-2.6L3.3 13a1.6 1.6 0 0 1 2.5-2l1.2 1.5V7a1.5 1.5 0 0 1 3 0" />
+      </symbol>
+      <symbol id="i-list" viewBox="0 0 24 24">
+        <path d="M8 6h13" />
+        <path d="M8 12h13" />
+        <path d="M8 18h13" />
+        <path d="M3 6h.01" />
+        <path d="M3 12h.01" />
+        <path d="M3 18h.01" />
+      </symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24">
+        <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
+        <path d="M20 3v4" />
+        <path d="M22 5h-4" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+        <path d="M12 9v4" />
+        <path d="M12 17h.01" />
+      </symbol>
+      <symbol id="i-scale" viewBox="0 0 24 24">
+        <path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
+        <path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
+        <path d="M7 21h10" />
+        <path d="M12 3v18" />
+        <path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2" />
+      </symbol>
+      <symbol id="i-bulb" viewBox="0 0 24 24">
+        <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+        <path d="M9 18h6" />
+        <path d="M10 22h4" />
+      </symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24">
+        <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+        <path d="M21 3v5h-5" />
+        <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+        <path d="M8 16H3v5" />
+      </symbol>
+      <symbol id="i-zap" viewBox="0 0 24 24">
+        <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />
+      </symbol>
+      <symbol id="i-monitor" viewBox="0 0 24 24">
+        <rect width="20" height="14" x="2" y="3" rx="2" />
+        <line x1="8" x2="16" y1="21" y2="21" />
+        <line x1="12" x2="12" y1="17" y2="21" />
+      </symbol>
+      <symbol id="i-git" viewBox="0 0 24 24">
+        <circle cx="12" cy="18" r="3" />
+        <circle cx="6" cy="6" r="3" />
+        <circle cx="18" cy="6" r="3" />
+        <path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9" />
+        <path d="M12 12v3" />
+      </symbol>
+      <symbol id="i-maximize" viewBox="0 0 24 24">
+        <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+        <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+        <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+        <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+      </symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24">
+        <rect width="18" height="18" x="3" y="3" rx="2" />
+        <path d="M3 9h18" />
+        <path d="M3 15h18" />
+        <path d="M9 3v18" />
+        <path d="M15 3v18" />
+      </symbol>
+      <symbol id="i-note" viewBox="0 0 24 24">
+        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+        <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+        <path d="M8 13h8" />
+        <path d="M8 17h8" />
+        <path d="M8 9h2" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+      </symbol>
+      <symbol id="i-link" viewBox="0 0 24 24">
+        <path d="M9 17H7A5 5 0 0 1 7 7h2" />
+        <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
+        <line x1="8" x2="16" y1="12" y2="12" />
+      </symbol>
+      <symbol id="i-merge" viewBox="0 0 24 24">
+        <path d="m8 6 4-4 4 4" />
+        <path d="M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22" />
+        <path d="m20 22-5-5" />
+      </symbol>
+      <symbol id="i-split" viewBox="0 0 24 24">
+        <path d="M16 3h5v5" />
+        <path d="M8 3H3v5" />
+        <path d="M21 3l-7.5 7.5" />
+        <path d="M3 3l7.5 7.5" />
+        <path d="M12 10.5V21" />
+      </symbol>
+      <symbol id="i-scatter" viewBox="0 0 24 24">
+        <circle cx="6" cy="6" r="2.5" />
+        <circle cx="18" cy="6" r="2.5" />
+        <circle cx="6" cy="18" r="2.5" />
+        <circle cx="18" cy="18" r="2.5" />
+      </symbol>
+      <symbol id="i-up-limit" viewBox="0 0 24 24">
+        <path d="M5 3h14" />
+        <path d="M12 21V7" />
+        <path d="m6 13 6-6 6 6" />
+      </symbol>
+      <symbol id="i-down-limit" viewBox="0 0 24 24">
+        <path d="M5 21h14" />
+        <path d="M12 3v14" />
+        <path d="m6 11 6 6 6-6" />
+      </symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24">
+        <path d="M12 17v5" />
+        <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+      </symbol>
+      <symbol id="i-cap" viewBox="0 0 24 24">
+        <path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
+        <path d="M22 10v6" />
+        <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
+      </symbol>
+      <symbol id="i-target" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <circle cx="12" cy="12" r="6" />
+        <circle cx="12" cy="12" r="2" />
+      </symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+        <path d="M2 12h20" />
+      </symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24">
+        <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+        <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
+        <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
+      </symbol>
+      <symbol id="i-database" viewBox="0 0 24 24">
+        <ellipse cx="12" cy="5" rx="9" ry="3" />
+        <path d="M3 5v14a9 3 0 0 0 18 0V5" />
+        <path d="M3 12a9 3 0 0 0 18 0" />
+      </symbol>
+      <symbol id="i-flask" viewBox="0 0 24 24">
+        <path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2" />
+        <path d="M8.5 2h7" />
+        <path d="M7 16h10" />
+      </symbol>
+      <symbol id="i-blocks" viewBox="0 0 24 24">
+        <rect width="7" height="7" x="14" y="3" rx="1" />
+        <path d="M10 21V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H3" />
+      </symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3" /></symbol>
+      <symbol id="i-ruler" viewBox="0 0 24 24">
+        <path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" />
+        <path d="m14.5 12.5 2-2" />
+        <path d="m11.5 9.5 2-2" />
+        <path d="m8.5 6.5 2-2" />
+        <path d="m17.5 15.5 2-2" />
+      </symbol>
+    </svg>
+
+    <div class="progress"><div class="bar" id="progress"></div></div>
+    <div class="hint" id="hint"></div>
+
+    <div class="viewport" id="viewport">
+      <main class="deck" id="deck">
+        <!-- 1. Титул -->
+        <section class="cell" data-n="1">
+          <div class="slide s-title">
+            <div class="brand">
+              <span class="logo"><svg class="i"><use href="#i-dices" /></svg></span>
+              Рандомайзер команд
+            </div>
+            <h1>Сбалансированные команды из&nbsp;списка сотрудников</h1>
+            <p class="sub">
+              Случайно — но честно: с учётом рангов и ваших правил. Работает в браузере, без
+              установки и сервера.
+            </p>
+            <div class="hero">
+              <img src="img/results-light.png" alt="Экран результата: отчёт и четыре команды" />
+            </div>
+            <div class="foot">
+              <span>Обзор возможностей для коллег</span>
+              <a href="https://dmitrysuv-bit.github.io/RandomProject/"
+                >dmitrysuv-bit.github.io/RandomProject</a
+              >
+            </div>
+            <div class="keys">
+              <span><span class="kbd">→</span> <span class="kbd">Пробел</span> далее</span>
+              <span><span class="kbd">F</span> весь экран</span>
+              <span><span class="kbd">O</span> все слайды</span>
+              <span><span class="kbd">N</span> заметки</span>
+            </div>
+          </div>
+          <aside class="notes">
+            Привет! Короткий обзор — минут двенадцать, в конце покажу всё вживую. Идея простая:
+            собрать команды из списка людей так, чтобы было и случайно, и по-честному, и без
+            вечного «а почему я с ними?». Слайды листаются стрелками, заметки докладчика —
+            клавишей N.
+          </aside>
+        </section>
+
+        <!-- 2. Проблема -->
+        <section class="cell" data-n="2">
+          <div class="slide">
+            <div class="head">
+              <div class="kicker">Знакомая ситуация?</div>
+              <h2>Команды собирают руками — и каждый раз по-новой</h2>
+            </div>
+            <div class="grid22">
+              <div class="card">
+                <div class="ic warn"><svg class="i"><use href="#i-scale" /></svg></div>
+                <h3>«Поровну» по людям — но не по силе</h3>
+                <p>В одной команде три главных инженера, в другой — ни одного. А в списке-то
+                  было ровно.</p>
+              </div>
+              <div class="card">
+                <div class="ic"><svg class="i"><use href="#i-bulb" /></svg></div>
+                <h3>Правила держатся в голове</h3>
+                <p>«Этих двоих — не вместе», «с новичком — наставник», «тимлид — в каждую
+                  команду». Кто-нибудь да забудет.</p>
+              </div>
+              <div class="card">
+                <div class="ic"><svg class="i"><use href="#i-sheet" /></svg></div>
+                <h3>Excel и перетаскивание строк</h3>
+                <p>Потом пересчёт, правки, споры — и всё заново. На каждый хакатон, стажировку
+                  или ротацию.</p>
+              </div>
+              <div class="card">
+                <div class="ic"><svg class="i"><use href="#i-refresh" /></svg></div>
+                <h3>Результат никто не доверяет</h3>
+                <p>«Ручное» распределение всегда выглядит так, будто кто-то подтасовал. Даже если
+                  это не так.</p>
+              </div>
+            </div>
+            <div class="punch" data-frag>
+              Нужно: <b>случайно — но сбалансированно</b>, с правилами и без ручной возни.
+            </div>
+          </div>
+          <aside class="notes">
+            Спросите зал: кто собирает команды вручную? Обычно все. Проблема не в том, что долго,
+            а в том, что результат всё равно кто-то оспаривает. Пауза после вопросительного
+            взгляда — и переходите к решению.
+          </aside>
+        </section>
+
+        <!-- 3. Решение -->
+        <section class="cell" data-n="3">
+          <div class="slide">
+            <div class="head">
+              <div class="kicker">Решение</div>
+              <h2>Один инструмент вместо Excel и споров</h2>
+            </div>
+            <div class="cols g2">
+              <div class="stack">
+                <div class="card h" data-frag>
+                  <div class="ic"><svg class="i"><use href="#i-dices" /></svg></div>
+                  <h3>Случайно, но ровно</h3>
+                  <p>У каждого ранга — вес от 1 до 5. Алгоритм выравнивает суммы весов по командам,
+                    а не только количество людей.</p>
+                </div>
+                <div class="card h" data-frag>
+                  <div class="ic"><svg class="i"><use href="#i-list" /></svg></div>
+                  <h3>С правилами</h3>
+                  <p>Восемь типов правил: «вместе», «раздельно», лимиты и минимумы рангов,
+                    закрепления, наставничество.</p>
+                </div>
+                <div class="card h" data-frag>
+                  <div class="ic"><svg class="i"><use href="#i-globe" /></svg></div>
+                  <h3>Только браузер</h3>
+                  <p>Без сервера, регистрации и установки. Данные остаются на вашем компьютере.</p>
+                </div>
+              </div>
+              <div class="win" data-frag>
+                <div class="bar"><i></i><i></i><i></i>
+                  <span class="url"><svg class="i"><use href="#i-lock" /></svg>
+                    dmitrysuv-bit.github.io/RandomProject</span>
+                </div>
+                <div class="body" style="--ar: 1440 / 1000">
+                  <img src="img/results-light.png" alt="Страница результата: отчёт и четыре команды" />
+                </div>
+              </div>
+            </div>
+          </div>
+          <aside class="notes">
+            Три кита: случайность с балансом, правила и то, что всё работает прямо в браузере.
+            Дальше покажу каждый по очереди. Здесь можно спросить: «Сколько времени у вас уходит на
+            сбор команд?» — и запомнить ответ.
+          </aside>
+        </section>
+
+        <!-- 4. Три шага -->
+        <section class="cell" data-n="4">
+          <div class="slide">
+            <div class="head">
+              <div class="kicker">Как пользоваться</div>
+              <h2>Три шага — и команды готовы</h2>
+            </div>
+            <div class="steps3 fill">
+              <div class="step3" data-frag>
+                <div class="win">
+                  <div class="bar"><i></i><i></i><i></i><span class="url">Рандомайзер команд</span></div>
+                  <div class="body" style="--ar: 1440 / 800">
+                    <img src="img/participants-light.png" alt="Вкладка «Участники»" />
+                  </div>
+                </div>
+                <div class="t">
+                  <span class="n">1</span>
+                  <div>
+                    <h3>Участники</h3>
+                    <p>Добавьте людей: вручную, импортом из CSV или кнопкой «Заполнить примером».</p>
+                  </div>
+                </div>
+              </div>
+              <div class="step3" data-frag>
+                <div class="win">
+                  <div class="bar"><i></i><i></i><i></i><span class="url">Рандомайзер команд</span></div>
+                  <div class="body" style="--ar: 1440 / 800">
+                    <img src="img/settings-top-light.png" alt="Вкладка «Настройки»" />
+                  </div>
+                </div>
+                <div class="t">
+                  <span class="n">2</span>
+                  <div>
+                    <h3>Настройки</h3>
+                    <p>Число команд, размеры, веса рангов и правила размещения.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="step3" data-frag>
+                <div class="win">
+                  <div class="bar"><i></i><i></i><i></i><span class="url">Рандомайзер команд</span></div>
+                  <div class="body" style="--ar: 1440 / 800">
+                    <img src="img/results-light.png" alt="Вкладка «Результат»" />
+                  </div>
+                </div>
+                <div class="t">
+                  <span class="n">3</span>
+                  <div>
+                    <h3>Результат</h3>
+                    <p>Нажмите «Распределить». Понадобилось поправить — перенесите карточку.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <aside class="notes">
+            Весь путь — три вкладки. Здесь удобно переключиться в приложение и показать вживую:
+            «Заполнить примером» → «Настройки» → «Распределить». Если показываете вживую, дальше
+            можно идти по слайдам быстрее.
+          </aside>
+        </section>
+
+        <!-- 5. Участники -->
+        <section class="cell" data-n="5">
+          <div class="slide">
+            <div class="cols" style="grid-template-columns: 1.15fr 1fr">
+              <div class="win">
+                <div class="bar"><i></i><i></i><i></i><span class="url">Рандомайзер команд</span></div>
+                <div class="body" style="--ar: 1440 / 1000">
+                  <img src="img/participants-light.png" alt="Таблица участников с рангами и прозвищами" />
+                </div>
+              </div>
+              <div>
+                <div class="head">
+                  <div class="kicker">Участники</div>
+                  <h2>Список, который не приходится править по два раза</h2>
+                </div>
+                <ul class="bullets">
+                  <li data-frag>
+                    <svg class="i"><use href="#i-check" /></svg>
+                    <span><b>Ранг — это вес от 1 до 5.</b> Свои ранги («Тимлид», «QA») — с любым
+                      весом, в том же списке.</span>
+                  </li>
+                  <li data-frag>
+                    <svg class="i"><use href="#i-check" /></svg>
+                    <span><b>Прозвища-животные</b> генерируются сами: «Задумчивый медведь»,
+                      «Дикая утка». Можно заменить своим.</span>
+                  </li>
+                  <li data-frag>
+                    <svg class="i"><use href="#i-check" /></svg>
+                    <span><b>Всё правится прямо в таблице:</b> клик по тексту, Enter — сохранить,
+                      Esc — отменить.</span>
+                  </li>
+                  <li data-frag>
+                    <svg class="i"><use href="#i-check" /></svg>
+                    <span><b>Галочка участия:</b> исключённый остаётся в списке затемнённым, но в
+                      команды не попадает.</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+          <aside class="notes">
+            Ключевое — ранг с весом: именно по нему считается баланс. Свои ранги добавляются в общий
+            список и сразу доступны участникам, правилам и импорту. Прозвища — не просто забава: в
+            разговоре «Задумчивый медведь» запоминается лучше, чем «Кузнецова».
+          </aside>
+        </section>
+
+        <!-- 6. Импорт CSV -->
+        <section class="cell" data-n="6">
+          <div class="slide">
+            <div class="head">
+              <div class="kicker">Импорт</div>
+              <h2>CSV из Excel просто открывается</h2>
+            </div>
+            <div class="cols" style="grid-template-columns: 1fr 1.15fr; align-items: start">
+              <div class="stack" style="gap: 18px">
+                <div class="code"><span class="hd">ФИО;Ранг;Вес</span>
+Орлов Дмитрий Павлович;<span class="new">Тимлид</span>;6
+Савельева Ирина Андреевна;<span class="new">QA</span>;3
+Крылов Максим Олегович;Главный инженер-<span class="typo">програмист</span>;
+Никитина Елена Владимировна;<span class="typo">Програмист</span>;</div>
+                <ul class="bullets" style="gap: 10px">
+                  <li data-frag style="font-size: 16.5px">
+                    <svg class="i"><use href="#i-check" /></svg>
+                    <span>Разделитель <b>; или ,</b>, заголовок необязателен</span>
+                  </li>
+                  <li data-frag style="font-size: 16.5px">
+                    <svg class="i"><use href="#i-check" /></svg>
+                    <span><b>Кодировка определяется автоматически:</b> UTF-8 или Windows-1251 — так
+                      Excel сохраняет в русской локали. Кириллица без кракозябр.</span>
+                  </li>
+                  <li data-frag style="font-size: 16.5px">
+                    <svg class="i"><use href="#i-check" /></svg>
+                    <span><b>Ранги узнаются с опечатками:</b> «програмист», дефис вместо пробела,
+                      любой регистр, с «ё» и без</span>
+                  </li>
+                  <li data-frag style="font-size: 16.5px">
+                    <svg class="i"><use href="#i-check" /></svg>
+                    <span><b>Незнакомые ранги сами становятся своими</b> — вес берётся из колонки
+                      «Вес»</span>
+                  </li>
+                </ul>
+              </div>
+              <div class="win" data-frag>
+                <div class="bar"><i></i><i></i><i></i><span class="url">Рандомайзер команд</span></div>
+                <div class="body" style="--ar: 1440 / 800">
+                  <img src="img/import-light.png" alt="После импорта: добавлено 4 участника, новые ранги Тимлид и QA" />
+                </div>
+              </div>
+            </div>
+          </div>
+          <aside class="notes">
+            Вау-момент. Файл, который Excel сохраняет в Windows-1251, в большинстве инструментов
+            открывается кракозябрами — здесь нет. И опечатки в рангах не ломают импорт: «Главный
+            инженер-програмист» распознан как ГИП с весом 5. Если есть время — покажите вживую на
+            настоящем файле из Excel.
+          </aside>
+        </section>
+
+        <!-- 7. Правила -->
+        <section class="cell" data-n="7">
+          <div class="slide">
+            <div class="head">
+              <div class="kicker">Правила размещения</div>
+              <h2>Восемь типов правил — как в жизни</h2>
+            </div>
+            <div class="rules">
+              <div class="card rule" data-frag>
+                <div class="ic"><svg class="i"><use href="#i-merge" /></svg></div>
+                <h3>Вместе</h3>
+                <p>Пара должна оказаться в одной команде: «Соколова и Фёдоров — вместе».</p>
+              </div>
+              <div class="card rule" data-frag>
+                <div class="ic"><svg class="i"><use href="#i-split" /></svg></div>
+                <h3>Раздельно</h3>
+                <p>Пара — в разных командах: «Иванов и Петров — не сажать рядом».</p>
+              </div>
+              <div class="card rule" data-frag>
+                <div class="ic"><svg class="i"><use href="#i-users" /></svg></div>
+                <h3>Группа вместе</h3>
+                <p>Трое и больше — не разлучать: проектная четвёрка едет целиком.</p>
+              </div>
+              <div class="card rule" data-frag>
+                <div class="ic"><svg class="i"><use href="#i-scatter" /></svg></div>
+                <h3>Группа раздельно</h3>
+                <p>Все тимлиды — по разным командам, чтобы у каждой был свой.</p>
+              </div>
+              <div class="card rule" data-frag>
+                <div class="ic"><svg class="i"><use href="#i-up-limit" /></svg></div>
+                <h3>Лимит ранга</h3>
+                <p>Не больше N в команде: «не больше 2 × ГИП».</p>
+              </div>
+              <div class="card rule" data-frag>
+                <div class="ic"><svg class="i"><use href="#i-down-limit" /></svg></div>
+                <h3>Минимум ранга</h3>
+                <p>Хотя бы N в каждой команде: «минимум 1 × ВИП».</p>
+              </div>
+              <div class="card rule" data-frag>
+                <div class="ic"><svg class="i"><use href="#i-pin" /></svg></div>
+                <h3>Закрепление</h3>
+                <p>Человек — всегда в одной и той же команде, например капитан.</p>
+              </div>
+              <div class="card rule" data-frag>
+                <div class="ic"><svg class="i"><use href="#i-cap" /></svg></div>
+                <h3>Наставничество</h3>
+                <p>С рангом A должен быть ранг B: с Программистом — Ведущий инженер.</p>
+              </div>
+            </div>
+            <div class="strip" data-frag>
+              <svg class="i"><use href="#i-check" /></svg>
+              Каждое правило включается и выключается галочкой — удалять не нужно. Правила можно
+              комбинировать в любых сочетаниях.
+            </div>
+          </div>
+          <aside class="notes">
+            Восемь типов — всё, что просили коллеги за время пилота. Не зачитывайте все: покажите
+            «раздельно», «наставничество» и «лимит ранга» — самые частые. Остальные — мельком.
+          </aside>
+        </section>
+
+        <!-- 8. Приоритет -->
+        <section class="cell" data-n="8">
+          <div class="slide">
+            <div class="head">
+              <div class="kicker">Приоритет</div>
+              <h2>Строгое или желательное — вы решаете, что важнее</h2>
+            </div>
+            <div class="cols" style="grid-template-columns: 1fr 1.15fr; align-items: start">
+              <div class="stack">
+                <div class="card" data-frag>
+                  <div class="ic ok"><svg class="i"><use href="#i-check" /></svg></div>
+                  <h3>Строгое</h3>
+                  <p>Выполняется всегда — даже в ущерб балансу и размеру команд. Для правил, которые
+                    нельзя нарушить.</p>
+                </div>
+                <div class="card" data-frag>
+                  <div class="ic warn"><svg class="i"><use href="#i-alert" /></svg></div>
+                  <h3>Желательное</h3>
+                  <p>Выполняется, только если не мешает строгим. Иначе нарушается — и честно
+                    подсвечивается в отчёте жёлтым.</p>
+                </div>
+                <div class="strip" data-frag style="margin-top: 4px">
+                  <svg class="i"><use href="#i-shield" /></svg>
+                  <span>Правило невыполнимо в принципе? Приложение скажет, почему — а не сделает
+                    вид, что всё хорошо.</span>
+                </div>
+              </div>
+              <div class="shot" data-frag>
+                <img src="img/rules-light.png" alt="Список правил с приоритетами «строго» и «желательно»" />
+              </div>
+            </div>
+          </div>
+          <aside class="notes">
+            Строгие правила важнее баланса — так и задумано: «раздельно» значит раздельно.
+            Желательные — приятный бонус: если получилось — отлично, если нет — отчёт покажет
+            жёлтым, и вы решите, что важнее.
+          </aside>
+        </section>
+
+        <!-- 9. Не просто рандом -->
+        <section class="cell" data-n="9">
+          <div class="slide">
+            <div class="head">
+              <div class="kicker">Алгоритм</div>
+              <h2>Случайно — но не как попало</h2>
+              <p class="lead">Суммарный вес четырёх команд. Пример из 24 человек — слева просто
+                перемешали список, справа — Рандомайзер.</p>
+            </div>
+            <div class="cols" style="grid-template-columns: 1.25fr 1fr; align-items: start">
+              <div class="card chart" data-frag>
+                <div class="groups">
+                  <div class="group">
+                    <span class="label">Просто перемешали</span>
+                    <span class="ideal"></span>
+                    <div class="bar naive" style="height: 69.2%"><b>18</b></div>
+                    <div class="bar naive" style="height: 92.3%"><b>24</b></div>
+                    <div class="bar naive" style="height: 88.5%"><b>23</b></div>
+                    <div class="bar naive" style="height: 69.2%"><b>18</b></div>
+                  </div>
+                  <div class="group">
+                    <span class="label">Рандомайзер</span>
+                    <span class="ideal"></span>
+                    <div class="bar opt" style="height: 76.9%"><b>20</b></div>
+                    <div class="bar opt" style="height: 80.8%"><b>21</b></div>
+                    <div class="bar opt" style="height: 80.8%"><b>21</b></div>
+                    <div class="bar opt" style="height: 80.8%"><b>21</b></div>
+                  </div>
+                </div>
+                <div class="groups" style="gap: 36px; margin-top: 6px">
+                  <div class="spread bad"><b>6</b>разброс</div>
+                  <div class="spread ok"><b>1</b>разброс — математический минимум</div>
+                </div>
+              </div>
+              <div class="stack">
+                <div class="card stat" data-frag>
+                  <span class="v">6,6</span>
+                  <p>средний разброс весов у наивного рандома на этом списке (худший — 16)</p>
+                </div>
+                <div class="card stat" data-frag>
+                  <span class="v ok">100 / 100</span>
+                  <p>запусков алгоритма дают минимально возможный разброс — 1</p>
+                </div>
+                <div class="card stat" data-frag>
+                  <span class="v">≈1 мс</span>
+                  <p>на 24 человека; 100 человек с набором правил — за 20–30 мс</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <aside class="notes">
+            Цифры реальные — посчитаны на демо-списке из 24 человек. Наивный рандом в среднем
+            ошибается на 6,6 веса, в худшем случае — на 16: это и есть «все сильные в одной
+            команде». Алгоритм выдаёт разброс 1 всегда — меньше математически нельзя при сумме
+            весов 83 на четыре команды.
+          </aside>
+        </section>
+
+        <!-- 10. Как работает -->
+        <section class="cell" data-n="10">
+          <div class="slide">
+            <div class="head">
+              <div class="kicker">Под капотом алгоритма</div>
+              <h2>Как получается расклад</h2>
+            </div>
+            <div class="pipe">
+              <div class="card step" data-frag>
+                <div class="n">Шаг 1</div>
+                <h3>Проверка</h3>
+                <p>Участников не меньше, чем команд. Вместимость, минимумы и закрепления
+                  реалистичны. Если нет — честно скажет, почему.</p>
+              </div>
+              <div class="card step" data-frag>
+                <div class="n">Шаг 2</div>
+                <h3>Склейка «вместе»</h3>
+                <p>Пары и группы, которые должны быть рядом, объединяются в единые блоки.
+                  Желательные — только если не мешают строгим.</p>
+              </div>
+              <div class="card step" data-frag>
+                <div class="n">Шаг 3</div>
+                <h3>Змеиный драфт</h3>
+                <p>Участники по убыванию веса раздаются по командам «змейкой» с шумом: случайное,
+                  но уже ровное начало.</p>
+              </div>
+              <div class="card step" data-frag>
+                <div class="n">Шаг 4</div>
+                <h3>Подъём в гору</h3>
+                <p>Переносы и обмены уменьшают штраф: строгие правила → размеры → желательные →
+                  баланс. До четырёх рестартов, побеждает лучший.</p>
+              </div>
+            </div>
+            <div class="punch" data-frag style="margin-top: 24px">
+              Поэтому результат одновременно <b>случайный</b> — старт у всех разный — и
+              <b>ровный</b>: оптимизация не остановится, пока есть что улучшать.
+            </div>
+          </div>
+          <aside class="notes">
+            Для технарей — примерно так: union-find для «вместе», snake-draft с шумом, потом
+            hill-climbing с пересчётом штрафа только для затронутых команд. Если аудитория
+            нетехническая — одного предложения достаточно: «случайный драфт даёт начало, оптимизация
+            доводит суммы до ровных».
+          </aside>
+        </section>
+
+        <!-- 11. Результат -->
+        <section class="cell" data-n="11">
+          <div class="slide">
+            <div class="cols" style="grid-template-columns: 1fr 1.45fr; gap: 36px">
+              <div>
+                <div class="head">
+                  <div class="kicker">Результат</div>
+                  <h2>Готовый расклад — с отчётом и без вопросов</h2>
+                </div>
+                <ul class="legend">
+                  <li data-frag>
+                    <span class="n">1</span>
+                    <span><b>Баланс:</b> разброс весов и сумма по каждой команде.</span>
+                  </li>
+                  <li data-frag>
+                    <span class="n">2</span>
+                    <span><b>Статус каждого правила</b> — выполнено или причина нарушения.</span>
+                  </li>
+                  <li data-frag>
+                    <span class="n">3</span>
+                    <span><b>Названия команд</b> случайные — около 6000 комбинаций. Переименовать
+                      можно прямо здесь.</span>
+                  </li>
+                  <li data-frag>
+                    <span class="n">4</span>
+                    <span><b>На карточке</b> — вес участника и перенос в другую команду парой
+                      кликов.</span>
+                  </li>
+                  <li data-frag>
+                    <span class="n">5</span>
+                    <span><b>Поиск по ФИО</b> подсвечивает совпадения в карточках.</span>
+                  </li>
+                </ul>
+              </div>
+              <div class="win" data-frag="1">
+                <div class="bar"><i></i><i></i><i></i><span class="url">Рандомайзер команд</span></div>
+                <div class="body" style="--ar: 1440 / 1000">
+                  <img src="img/results-light.png" alt="Страница результата с отмеченными элементами" />
+                  <span class="mark" style="left: 3%; top: 17.6%">1</span>
+                  <span class="mark" style="left: 52%; top: 10.5%">2</span>
+                  <span class="mark" style="left: 3%; top: 55%">3</span>
+                  <span class="mark" style="left: 50.8%; top: 64.6%">4</span>
+                  <span class="mark" style="left: 74%; top: 48.5%">5</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <aside class="notes">
+            Отчёт отвечает на вопрос «почему я в этой команде» лучше любого объяснения: вот сумма
+            весов, вот правила — все выполнены. Названия команд запоминаются, поэтому закрепления и
+            правила зовут команды так же, как страница результата.
+          </aside>
+        </section>
+
+        <!-- 12. Ручные переносы -->
+        <section class="cell" data-n="12">
+          <div class="slide">
+            <div class="head">
+              <div class="kicker">Ручные переносы</div>
+              <h2>Алгоритм предложил — вы решили</h2>
+            </div>
+            <div class="rules" style="grid-template-columns: repeat(3, 1fr); gap: 16px">
+              <div class="card" data-frag style="min-height: 0; padding: 14px 18px">
+                <div class="ic" style="width: 36px; height: 36px; font-size: 19px; margin-bottom: 8px">
+                  <svg class="i"><use href="#i-hand" /></svg>
+                </div>
+                <h3 style="font-size: 18px">Мышью</h3>
+                <p style="font-size: 15px">Перетащите карточку за ручку в нужную команду или на
+                  нужное место в списке.</p>
+              </div>
+              <div class="card" data-frag style="min-height: 0; padding: 14px 18px">
+                <div class="ic" style="width: 36px; height: 36px; font-size: 19px; margin-bottom: 8px">
+                  <svg class="i"><use href="#i-keyboard" /></svg>
+                </div>
+                <h3 style="font-size: 18px">С клавиатуры</h3>
+                <p style="font-size: 15px"><span class="kbd">Пробел</span> или
+                  <span class="kbd">Enter</span> берут карточку, стрелки переносят,
+                  <span class="kbd">Esc</span> отменяет.</p>
+              </div>
+              <div class="card" data-frag style="min-height: 0; padding: 14px 18px">
+                <div class="ic" style="width: 36px; height: 36px; font-size: 19px; margin-bottom: 8px">
+                  <svg class="i"><use href="#i-list" /></svg>
+                </div>
+                <h3 style="font-size: 18px">Списком</h3>
+                <p style="font-size: 15px">Выберите команду на самой карточке — удобно на ноутбуке
+                  без мыши.</p>
+              </div>
+            </div>
+            <div class="cols" data-frag style="grid-template-columns: 2.4fr 1fr; gap: 18px; margin-top: 18px; align-items: stretch">
+              <div class="shot">
+                <img src="img/violations-report-light.png" alt="Отчёт после ручного переноса: превышен лимит ГИП, вышли размеры команд" />
+              </div>
+              <div class="card" style="display: grid; align-content: center">
+                <h3>Отчёт пересчитывается мгновенно</h3>
+                <p>Нарушили лимит — красным. Вышли за размер — предупреждение и пометка на карточке
+                  команды. Вернуть алгоритму контроль — кнопкой «Перераспределить».</p>
+              </div>
+            </div>
+          </div>
+          <aside class="notes">
+            Покажите вживую перенос с клавиатуры: Пробел — взять карточку, стрелка — перенести, Enter
+            — поставить. Обычно это вызывает «ого, и так тоже можно?». Ручной перенос намеренно не
+            соблюдает правила — он показывает, что нарушено, а решение остаётся за вами.
+          </aside>
+        </section>
+
+        <!-- 13. Страховки -->
+        <section class="cell" data-n="13">
+          <div class="slide">
+            <div class="head">
+              <div class="kicker">Страховки</div>
+              <h2>Приложение подстраховывает там, где легко ошибиться</h2>
+            </div>
+            <div class="stack" style="gap: 10px">
+              <div class="shot" data-frag>
+                <img src="img/stale-banner-light.png" alt="Баннер: настройки или участники изменились — перераспределите" />
+              </div>
+              <p class="muted" data-frag style="font-size: 16px; line-height: 1.4">
+                Изменили настройки, правила или список после распределения — «Результат» честно
+                предупредит, что команды собраны по старым параметрам.
+              </p>
+              <div class="shot" data-frag style="margin-top: 8px">
+                <img src="img/undo-banner-light.png" alt="Баннер: прозвища обновлены — отменить" />
+              </div>
+              <p class="muted" data-frag style="font-size: 16px; line-height: 1.4">
+                «Обновить все прозвища» и «Изменить названия команд» отменяются за несколько секунд —
+                введённое вручную не теряется.
+              </p>
+            </div>
+            <div class="grid22" data-frag style="grid-template-columns: repeat(3, 1fr); margin-top: 16px">
+              <div class="card" style="padding: 14px 18px">
+                <div class="ic" style="width: 36px; height: 36px; font-size: 19px; margin-bottom: 8px">
+                  <svg class="i"><use href="#i-download" /></svg>
+                </div>
+                <h3 style="font-size: 17px">Резервная копия перед сбросом</h3>
+                <p style="font-size: 14.5px">«Сбросить всё» сначала скачивает список участников — его
+                  вернёт обычный импорт, вместе с галочками.</p>
+              </div>
+              <div class="card" style="padding: 14px 18px">
+                <div class="ic" style="width: 36px; height: 36px; font-size: 19px; margin-bottom: 8px">
+                  <svg class="i"><use href="#i-monitor" /></svg>
+                </div>
+                <h3 style="font-size: 17px">Заглушка вместо белого экрана</h3>
+                <p style="font-size: 14.5px">Если интерфейс сломался, например из-за повреждённого
+                  сохранения — понятная заглушка с перезагрузкой и сбросом.</p>
+              </div>
+              <div class="card" style="padding: 14px 18px">
+                <div class="ic" style="width: 36px; height: 36px; font-size: 19px; margin-bottom: 8px">
+                  <svg class="i"><use href="#i-shield" /></svg>
+                </div>
+                <h3 style="font-size: 17px">Защита от формул Excel</h3>
+                <p style="font-size: 14.5px">Ячейка, похожая на формулу, при экспорте предваряется
+                  апострофом — табличный редактор её не выполнит.</p>
+              </div>
+            </div>
+          </div>
+          <aside class="notes">
+            Эти детали не видны, пока не случится проблема — но именно они отличают «скрипт» от
+            инструмента. Баннеры настоящие, из приложения. Если время поджимает — покажите только
+            первый.
+          </aside>
+        </section>
+
+        <!-- 14. Мелочи -->
+        <section class="cell" data-n="14">
+          <div class="slide">
+            <div class="head">
+              <div class="kicker">Мелочи, которые радуют</div>
+              <h2>Продуманные детали</h2>
+            </div>
+            <div class="grid22 fill" style="grid-template-columns: repeat(3, 1fr); gap: 14px">
+              <div class="card" data-frag>
+                <div class="ic"><svg class="i"><use href="#i-search" /></svg></div>
+                <h3>Поиск по ФИО</h3>
+                <p>Начните вводить фамилию — совпадения подсветятся в карточках команд, рядом
+                  счётчик найденных. Esc очищает.</p>
+              </div>
+              <div class="card" data-frag>
+                <div class="ic"><svg class="i"><use href="#i-sparkles" /></svg></div>
+                <h3>Названия команд</h3>
+                <p>«Огненные капибары», «Задумчивые выдры» — около 6000 комбинаций. Переименовать
+                  можно прямо на «Результате», а правила зовут команды так же.</p>
+              </div>
+              <div class="card" data-frag>
+                <div class="ic"><svg class="i"><use href="#i-sheet" /></svg></div>
+                <h3>Экспорт в Excel</h3>
+                <p>CSV в UTF-8 с BOM: <span class="kbd">Команда;ФИО;Ранг;Прозвище;Вес</span> —
+                  открывается в Excel без танцев.</p>
+              </div>
+              <div class="card" data-frag>
+                <div class="ic"><svg class="i"><use href="#i-ruler" /></svg></div>
+                <h3>Размер команд — как удобно</h3>
+                <p>«Поровну» (разница в одного человека) или свои границы min–max. Команд — до
+                  пятидесяти.</p>
+              </div>
+              <div class="card" data-frag>
+                <div class="ic"><svg class="i"><use href="#i-sun" /></svg></div>
+                <h3>Светлая и тёмная темы</h3>
+                <p>По системной настройке или вручную, без вспышки при загрузке страницы.</p>
+                <div class="themes">
+                  <img src="img/report-light.png" alt="Отчёт в светлой теме" />
+                  <img src="img/report-dark.png" alt="Отчёт в тёмной теме" />
+                </div>
+              </div>
+              <div class="card" data-frag>
+                <div class="ic"><svg class="i"><use href="#i-lock" /></svg></div>
+                <h3>Данные остаются у вас</h3>
+                <p>Всё хранится в браузере на этом компьютере — ни сервера, ни регистрации. Перенести
+                  на другой компьютер можно через экспорт и импорт CSV.</p>
+              </div>
+            </div>
+          </div>
+          <aside class="notes">
+            Выберите две-три детали, которые близки аудитории, остальные — мельком. Про темы можно
+            пошутить: «да, тёмная тоже есть». Экспорт в Excel — то, что попросят первым делом.
+          </aside>
+        </section>
+
+        <!-- 15. Под капотом -->
+        <section class="cell" data-n="15">
+          <div class="slide">
+            <div class="head">
+              <div class="kicker">Для коллег-разработчиков</div>
+              <h2>Как это сделано</h2>
+            </div>
+            <div class="arch" data-frag>
+              <div class="box">
+                <code>domain/</code>
+                <span>чистая логика: ранги, CSV, прозвища, склонения — без React и сторов</span>
+              </div>
+              <div class="box">
+                <code>distribution/</code>
+                <span>алгоритм: валидация → кластеры → драфт → оптимизация → отчёт</span>
+              </div>
+              <div class="box">
+                <code>stores/</code>
+                <span>Zustand: состояние приложения и сохранение в localStorage с миграцией</span>
+              </div>
+              <div class="box">
+                <code>pages/ + components/</code>
+                <span>интерфейс: вкладки, карточки, drag &amp; drop мышью и с клавиатуры</span>
+              </div>
+            </div>
+            <div class="cols" style="grid-template-columns: 1.3fr 1fr; gap: 16px; margin-top: 20px; align-items: stretch">
+              <div class="card" data-frag>
+                <h3 style="margin-bottom: 10px">Стек</h3>
+                <div class="chips">
+                  <span class="pill">Vite 8</span>
+                  <span class="pill">React 19</span>
+                  <span class="pill">TypeScript 7</span>
+                  <span class="pill">Tailwind 4</span>
+                  <span class="pill">Zustand 5</span>
+                  <span class="pill">dnd-kit</span>
+                  <span class="pill">Vitest</span>
+                  <span class="pill">Testing Library</span>
+                  <span class="pill">happy-dom</span>
+                  <span class="pill">oxlint</span>
+                  <span class="pill">Prettier</span>
+                </div>
+                <p style="margin-top: 12px">Зависимости текут в одну сторону: интерфейс знает про
+                  сторы и алгоритм, алгоритм — только про домен. Домен не знает ни о ком.</p>
+              </div>
+              <div class="card" data-frag>
+                <h3 style="margin-bottom: 8px">Качество</h3>
+                <div class="stat" style="padding: 6px 0 10px">
+                  <span class="v">327</span>
+                  <p>тестов в 25 файлах: логика алгоритма, CSV, компоненты, стор</p>
+                </div>
+                <p>CI на каждый пуш: линтер → формат → тесты → сборка → GitHub Pages. Сборка с
+                  упавшими тестами не выезжает.</p>
+              </div>
+            </div>
+          </div>
+          <aside class="notes">
+            Один слайд для тех, кому интересно как. Главное: чистая архитектура — домен без React,
+            алгоритм отдельно, 327 тестов и CI, который не даст уехать сборке с упавшими тестами.
+            Если аудитория совсем нетехническая — листайте дальше.
+          </aside>
+        </section>
+
+        <!-- 16. Попробуйте -->
+        <section class="cell" data-n="16">
+          <div class="slide">
+            <div class="cols" style="grid-template-columns: 1.3fr 1fr; gap: 60px">
+              <div>
+                <div class="kicker">Попробуйте</div>
+                <h2 style="font-size: 44px">Открыть — и через минуту команды готовы</h2>
+                <ol class="try" style="list-style: none; padding: 0; margin: 28px 0 0">
+                  <li data-frag>
+                    <span class="n">1</span>
+                    <span>Откройте <a href="https://dmitrysuv-bit.github.io/RandomProject/"
+                      >dmitrysuv-bit.github.io/RandomProject</a
+                    ></span>
+                  </li>
+                  <li data-frag>
+                    <span class="n">2</span>
+                    <span>Нажмите <b>«Заполнить примером»</b> — или импортируйте свой CSV</span>
+                  </li>
+                  <li data-frag>
+                    <span class="n">3</span>
+                    <span>В настройках добавьте правило — например, «раздельно»</span>
+                  </li>
+                  <li data-frag>
+                    <span class="n">4</span>
+                    <span><b>«Распределить»</b> — и переносите карточки, как хочется</span>
+                  </li>
+                </ol>
+                <p class="muted" data-frag style="margin-top: 24px; font-size: 15.5px; line-height: 1.45">
+                  Данные хранятся только в вашем браузере — список никуда не отправляется.
+                </p>
+              </div>
+              <div class="stack" data-frag="1" style="justify-items: center; text-align: center">
+                <div class="qr">
+                  <svg id="qr" viewBox="-4 -4 37 37" role="img" aria-label="QR-код со ссылкой на приложение">
+                    <rect x="-4" y="-4" width="37" height="37" fill="#fff" />
+                    <path d="" />
+                  </svg>
+                </div>
+                <p class="muted" style="font-size: 15.5px; line-height: 1.4">
+                  Наведите камеру телефона —<br />приложение откроется в браузере
+                </p>
+                <p style="font-size: 40px; font-weight: 800; margin-top: 10px; letter-spacing: -0.02em">
+                  Вопросы?
+                </p>
+              </div>
+            </div>
+          </div>
+          <aside class="notes">
+            Наведите камеру — у большинства откроется за пару секунд. Дальше вопросы. Частые: «А
+            если участников больше ста?» — работает, десятки миллисекунд. «А можно ли доверять
+            случайности?» — распределение детерминировано в тестах, а в жизни каждый запуск даёт
+            новый расклад. «Где данные?» — только в вашем браузере.
+          </aside>
+        </section>
+      </main>
+    </div>
+
+    <div class="counter" id="counter">1 / 16</div>
+    <div class="hud" id="hud">
+      <button type="button" id="btn-prev" title="Назад (←)" aria-label="Предыдущий слайд">
+        <svg class="i"><use href="#i-chevron-left" /></svg>
+      </button>
+      <button type="button" id="btn-next" title="Вперёд (→, Пробел)" aria-label="Следующий слайд">
+        <svg class="i"><use href="#i-chevron-right" /></svg>
+      </button>
+      <button type="button" id="btn-overview" title="Все слайды (O)" aria-label="Обзор слайдов">
+        <svg class="i"><use href="#i-grid" /></svg>
+      </button>
+      <button type="button" id="btn-notes" title="Заметки докладчика (N)" aria-label="Заметки докладчика" aria-pressed="false">
+        <svg class="i"><use href="#i-note" /></svg>
+      </button>
+      <button type="button" id="btn-theme" title="Светлая / тёмная тема (T)" aria-label="Переключить тему">
+        <svg class="i"><use href="#i-sun" /></svg>
+      </button>
+      <button type="button" id="btn-full" title="Весь экран (F)" aria-label="Весь экран">
+        <svg class="i"><use href="#i-maximize" /></svg>
+      </button>
+    </div>
+    <div class="notes-panel" id="notes-panel"></div>
+
+    <script>
+      ;(() => {
+        const STAGE_W = 1280
+        const STAGE_H = 720
+        const APP_URL = 'https://dmitrysuv-bit.github.io/RandomProject/'
+
+        // Битмапа QR-кода для APP_URL: 29 строк по 29 модулей
+        const QR = [
+          '11111110001011001011101111111',
+          '10000010101001110100001000001',
+          '10111010000010111001101011101',
+          '10111010111011110101001011101',
+          '10111010010001001111001011101',
+          '10000010110110110010001000001',
+          '11111110101010101010101111111',
+          '00000000011100101000100000000',
+          '11111011110100100100110101010',
+          '00110000101010101001101110001',
+          '01011110001000011000110010000',
+          '01101100000010010010011111010',
+          '01001111011011110101000101100',
+          '10101001110000101111101110001',
+          '11110011111111010010011111100',
+          '01101100000100000011000000010',
+          '11111111100111111100000001100',
+          '11101001010011011001101110101',
+          '10011110001001111000110110100',
+          '10101000010100101000101100010',
+          '10010111111111100101111110111',
+          '00000000100111000010100011111',
+          '11111110101011011111101011100',
+          '10000010010000001010100010011',
+          '10111010110001100110111110101',
+          '10111010101100001110100001111',
+          '10111010100000111101001111110',
+          '10000010111110110011100011010',
+          '11111110110011100101000110100',
+        ]
+
+        const deck = document.getElementById('deck')
+        const viewport = document.getElementById('viewport')
+        const progress = document.getElementById('progress')
+        const counter = document.getElementById('counter')
+        const hud = document.getElementById('hud')
+        const hint = document.getElementById('hint')
+        const notesPanel = document.getElementById('notes-panel')
+        const themeBtn = document.getElementById('btn-theme')
+        const notesBtn = document.getElementById('btn-notes')
+        const cells = [...deck.querySelectorAll('.cell')]
+        const slides = cells.map((cell) => cell.querySelector('.slide'))
+        const notes = cells.map((cell) => cell.querySelector('.notes').innerHTML)
+
+        let index = 0
+        let shown = 0 // сколько групп фрагментов раскрыто на текущем слайде
+        let overview = false
+
+        // Тема по умолчанию — тёмная; выбор запоминается
+        try {
+          const saved = localStorage.getItem('presentation-theme')
+          if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved
+        } catch {
+          /* localStorage недоступен — остаётся тёмная тема */
+        }
+
+        // QR-код: собираем путь из битмапы
+        {
+          const path = document.querySelector('#qr path')
+          let d = ''
+          QR.forEach((row, y) => {
+            for (let x = 0; x < row.length; x++) if (row[x] === '1') d += `M${x} ${y}h1v1h-1z`
+          })
+          path.setAttribute('d', d)
+        }
+
+        function fragsOf(slide) {
+          if (!slide._frags) {
+            const map = new Map()
+            ;[...slide.querySelectorAll('[data-frag]')].forEach((el, i) => {
+              const v = el.getAttribute('data-frag')
+              const order = v === '' ? i : Number(v)
+              if (!map.has(order)) map.set(order, [])
+              map.get(order).push(el)
+            })
+            slide._frags = [...map.entries()]
+              .sort((a, b) => a[0] - b[0])
+              .map(([, els]) => els)
+          }
+          return slide._frags
+        }
+
+        function fit() {
+          if (overview) return
+          const r = viewport.getBoundingClientRect()
+          const s = Math.min(r.width / STAGE_W, r.height / STAGE_H)
+          deck.style.transform = `scale(${s})`
+        }
+
+        function render() {
+          cells.forEach((cell, i) => cell.classList.toggle('current', i === index))
+          fragsOf(slides[index]).forEach((els, g) =>
+            els.forEach((el) => el.classList.toggle('on', g < shown)),
+          )
+          counter.textContent = `${index + 1} / ${slides.length}`
+          progress.style.width = `${((index + 1) / slides.length) * 100}%`
+          notesPanel.innerHTML = `<div class="t">Заметки · слайд ${index + 1}</div>${notes[index]}`
+          try {
+            history.replaceState(null, '', `#${index + 1}`)
+          } catch {
+            /* file:// без history — не критично */
+          }
+        }
+
+        function go(i, backwards = false) {
+          index = Math.max(0, Math.min(slides.length - 1, i))
+          shown = backwards ? fragsOf(slides[index]).length : 0
+          if (overview) setOverview(false)
+          render()
+        }
+        function next() {
+          const groups = fragsOf(slides[index])
+          if (shown < groups.length) {
+            shown++
+            render()
+          } else if (index < slides.length - 1) {
+            go(index + 1)
+          }
+        }
+        function prev() {
+          if (shown > 0) {
+            shown--
+            render()
+          } else if (index > 0) {
+            go(index - 1, true)
+          }
+        }
+
+        let hintTimer
+        function flash(text) {
+          hint.textContent = text
+          hint.classList.add('show')
+          clearTimeout(hintTimer)
+          hintTimer = setTimeout(() => hint.classList.remove('show'), 1800)
+        }
+
+        function setOverview(on) {
+          overview = on
+          document.body.classList.toggle('overview', on)
+          document.getElementById('btn-overview').setAttribute('aria-pressed', String(on))
+          if (on) {
+            flash('Обзор: клик по слайду — открыть, O или Esc — выйти')
+            cells[index].scrollIntoView({ block: 'center' })
+          } else {
+            fit()
+          }
+        }
+
+        function setTheme(theme) {
+          document.documentElement.dataset.theme = theme
+          themeBtn.innerHTML = `<svg class="i"><use href="#i-${theme === 'dark' ? 'sun' : 'moon'}" /></svg>`
+          try {
+            localStorage.setItem('presentation-theme', theme)
+          } catch {
+            /* не критично */
+          }
+        }
+
+        function setNotes(on) {
+          document.body.classList.toggle('notes', on)
+          notesBtn.setAttribute('aria-pressed', String(on))
+          fit()
+        }
+
+        function toggleFullscreen() {
+          if (document.fullscreenElement) document.exitFullscreen()
+          else document.documentElement.requestFullscreen?.()
+        }
+
+        // ───────── управление ─────────
+        addEventListener('keydown', (e) => {
+          if (e.target.closest('input, textarea, [contenteditable]')) return
+          const k = e.key
+          // поддержка русской раскладки: F→А, T→Е, N→Т, O→Щ
+          if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(k)) {
+            e.preventDefault()
+            next()
+          } else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(k)) {
+            e.preventDefault()
+            prev()
+          } else if (k === 'Home') go(0)
+          else if (k === 'End') go(slides.length - 1)
+          else if (['f', 'F', 'а', 'А'].includes(k)) toggleFullscreen()
+          else if (['t', 'T', 'е', 'Е'].includes(k))
+            setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')
+          else if (['n', 'N', 'т', 'Т'].includes(k))
+            setNotes(!document.body.classList.contains('notes'))
+          else if (['o', 'O', 'щ', 'Щ'].includes(k)) setOverview(!overview)
+          else if (k === 'Escape') {
+            if (overview) setOverview(false)
+          } else return
+          wake()
+        })
+
+        deck.addEventListener('click', (e) => {
+          if (overview) {
+            const cell = e.target.closest('.cell')
+            if (cell) go(cells.indexOf(cell))
+            return
+          }
+          if (e.target.closest('a, button, .no-adv')) return
+          const r = deck.getBoundingClientRect()
+          // клик по левой трети экрана — назад, остальное — вперёд
+          if ((e.clientX - r.left) / r.width < 0.25) prev()
+          else next()
+        })
+        deck.addEventListener('contextmenu', (e) => {
+          e.preventDefault()
+          if (!overview) prev()
+        })
+
+        let wheelAt = 0
+        addEventListener(
+          'wheel',
+          (e) => {
+            if (overview || document.body.classList.contains('notes')) return
+            const now = Date.now()
+            if (now < wheelAt || Math.abs(e.deltaY) < 24) return
+            wheelAt = now + 450
+            if (e.deltaY > 0) next()
+            else prev()
+            wake()
+          },
+          { passive: true },
+        )
+
+        let touchX = null
+        addEventListener(
+          'touchstart',
+          (e) => {
+            touchX = e.touches[0].clientX
+            wake()
+          },
+          { passive: true },
+        )
+        addEventListener(
+          'touchend',
+          (e) => {
+            if (touchX === null || overview) return
+            const dx = e.changedTouches[0].clientX - touchX
+            if (Math.abs(dx) > 50) {
+              if (dx < 0) next()
+              else prev()
+            }
+            touchX = null
+          },
+          { passive: true },
+        )
+
+        document.getElementById('btn-prev').addEventListener('click', () => prev())
+        document.getElementById('btn-next').addEventListener('click', () => next())
+        document
+          .getElementById('btn-overview')
+          .addEventListener('click', () => setOverview(!overview))
+        notesBtn.addEventListener('click', () =>
+          setNotes(!document.body.classList.contains('notes')),
+        )
+        themeBtn.addEventListener('click', () =>
+          setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'),
+        )
+        document.getElementById('btn-full').addEventListener('click', toggleFullscreen)
+
+        addEventListener('resize', fit)
+        document.addEventListener('fullscreenchange', fit)
+
+        // Панель кнопок прячется, когда указатель неподвижен — чтобы не мешать показу
+        let idleTimer
+        function wake() {
+          document.body.classList.remove('cursor-hidden')
+          hud.classList.remove('idle')
+          clearTimeout(idleTimer)
+          idleTimer = setTimeout(() => {
+            if (!document.fullscreenElement) return
+            document.body.classList.add('cursor-hidden')
+          }, 2800)
+        }
+        addEventListener('mousemove', wake)
+        hud.addEventListener('mouseenter', () => clearTimeout(idleTimer))
+
+        setTheme(document.documentElement.dataset.theme || 'dark')
+
+        const fromHash = parseInt(location.hash.slice(1), 10)
+        if (fromHash >= 1 && fromHash <= slides.length) index = fromHash - 1
+        fit()
+        render()
+      })()
+    </script>
+  </body>
+</html>
